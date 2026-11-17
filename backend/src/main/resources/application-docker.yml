@@ -1,0 +1,16 @@
+server:
+  port: 8080
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://admin:warrantyradar_dev@wr-mongodb:27017/warrantyradar?authSource=admin
+      database: warrantyradar
+
+ai:
+  service:
+    url: http://wr-ai:8000
+
+evidence:
+  storage:
+    local-dir: /data/evidence

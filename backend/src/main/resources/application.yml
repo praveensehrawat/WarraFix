@@ -1,0 +1,32 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: warrantyradar-backend
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://admin:warrantyradar_dev@localhost:27017/warrantyradar?authSource=admin}
+      database: warrantyradar
+      auto-index-creation: true
+
+ai:
+  service:
+    url: ${AI_SERVICE_URL:http://localhost:8000}
+
+evidence:
+  storage:
+    local-dir: ${EVIDENCE_DIR:./data/evidence}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
