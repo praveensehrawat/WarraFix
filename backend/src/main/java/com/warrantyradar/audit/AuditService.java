@@ -47,4 +47,20 @@ public class AuditService {
         }
         return memoryStore.getOrDefault(caseId, Collections.emptyList());
     }
+
+    public List<AuditEvent> getOrgAuditTrail(String orgId) {
+        String effectiveOrg = (orgId != null && !orgId.isBlank()) ? orgId : "org-demo";
+        try {
+            if (repository != null) {
+                List<AuditEvent> list = repository.findByOrganizationIdOrderByTimestampDesc(effectiveOrg);
+                if (list != null && !list.isEmpty()) return list;
+            }
+        } catch (Exception e) {
+            log.warn("MongoDB unavailable for org audit trail: {}", e.getMessage());
+        }
+        List<AuditEvent> all = new ArrayList<>();
+        memoryStore.values().forEach(all::addAll);
+        all.sort((a, b) -> b.getTimestamp().compareTo(a.getTimestamp()));
+        return all;
+    }
 }

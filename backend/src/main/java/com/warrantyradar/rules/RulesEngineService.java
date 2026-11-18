@@ -217,4 +217,44 @@ public class RulesEngineService {
         } catch (Exception ignored) {}
         return Optional.ofNullable(memoryAssessments.get(caseId));
     }
+
+    public List<RuleDocument> getAllRules() {
+        try {
+            if (ruleRepo != null) {
+                List<RuleDocument> dbList = ruleRepo.findAll();
+                if (dbList != null && !dbList.isEmpty()) return dbList;
+            }
+        } catch (Exception ignored) {}
+        return new ArrayList<>(memoryRules.values());
+    }
+
+    public RuleDocument saveRule(RuleDocument rule) {
+        if (rule.getId() == null || rule.getId().isBlank()) {
+            rule.setId("RULE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        }
+        if (rule.getApprovedAt() == null) {
+            rule.setApprovedAt(Instant.now());
+        }
+        if (rule.getApprovalStatus() == null) {
+            rule.setApprovalStatus("human_approved");
+        }
+        try {
+            if (ruleRepo != null) {
+                RuleDocument saved = ruleRepo.save(rule);
+                memoryRules.put(saved.getId(), saved);
+                return saved;
+            }
+        } catch (Exception ignored) {}
+        memoryRules.put(rule.getId(), rule);
+        return rule;
+    }
+
+    public boolean deleteRule(String id) {
+        try {
+            if (ruleRepo != null) {
+                ruleRepo.deleteById(id);
+            }
+        } catch (Exception ignored) {}
+        return memoryRules.remove(id) != null;
+    }
 }

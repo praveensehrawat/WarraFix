@@ -114,19 +114,79 @@ public class CaseService {
     }
 
     public List<CaseDocument> listCases(String orgId) {
+        return listCases(orgId, null, null);
+    }
+
+    public List<CaseDocument> listCases(String orgId, String role, String technicianName) {
         String effectiveOrg = orgId != null ? orgId : "org-demo";
+        List<CaseDocument> allCases;
         try {
             if (repository != null) {
                 List<CaseDocument> fromDb = repository.findByOrganizationIdOrderByOpenedAtDesc(effectiveOrg);
-                if (fromDb != null && !fromDb.isEmpty()) return fromDb;
+                if (fromDb != null && !fromDb.isEmpty()) {
+                    allCases = fromDb;
+                } else {
+                    allCases = new ArrayList<>(memoryStore.values());
+                }
+            } else {
+                allCases = new ArrayList<>(memoryStore.values());
             }
         } catch (Exception e) {
             log.warn("MongoDB unavailable for listCases: {}", e.getMessage());
+            allCases = new ArrayList<>(memoryStore.values());
         }
-        return memoryStore.values().stream()
+
+        return allCases.stream()
                 .filter(c -> effectiveOrg.equals(c.getOrganizationId()))
+                .filter(c -> {
+                    // Strict technician filtering: if user is TECHNICIAN and has technicianName, ONLY show their cases!
+                    if ("TECHNICIAN".equalsIgnoreCase(role) && technicianName != null && !technicianName.isBlank()) {
+                        return c.getTechnicianName() != null &&
+                                c.getTechnicianName().trim().equalsIgnoreCase(technicianName.trim());
+                    }
+                    return true;
+                })
                 .sorted(Comparator.comparing(CaseDocument::getOpenedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
+    }
+
+    public CaseDocument adminOverrideCase(String caseId, CaseDocument updates, String adminName, String reason) {
+        CaseDocument existing = getCase(caseId, updates.getOrganizationId())
+                .orElseThrow(() -> new IllegalArgumentException("Case not found: " + caseId));
+
+        if (updates.getTechnicianName() != null && !updates.getTechnicianName().isBlank()) {
+            existing.setTechnicianName(updates.getTechnicianName());
+        }
+        if (updates.getStatus() != null && !updates.getStatus().isBlank()) {
+            existing.setStatus(updates.getStatus());
+        }
+        if (updates.getCustomerName() != null) {
+            existing.setCustomerName(updates.getCustomerName());
+        }
+        if (updates.getCustomerPhone() != null) {
+            existing.setCustomerPhone(updates.getCustomerPhone());
+        }
+        if (updates.getServiceLocation() != null) {
+            existing.setServiceLocation(updates.getServiceLocation());
+        }
+        if (updates.getIssueSummary() != null) {
+            existing.setIssueSummary(updates.getIssueSummary());
+        }
+        if (updates.getDevice() != null) {
+            existing.setDevice(updates.getDevice());
+        }
+
+        existing.setUpdatedAt(Instant.now());
+        CaseDocument saved = updateCase(existing);
+
+        String effectiveAdmin = (adminName != null && !adminName.isBlank()) ? adminName : "Admin";
+        String effectiveReason = (reason != null && !reason.isBlank()) ? reason : "Admin case override";
+
+        auditService.record(caseId, saved.getOrganizationId(), "ADMIN_OVERRIDE", effectiveAdmin,
+                "Case modified by admin: " + effectiveReason + ". Assigned to: " + saved.getTechnicianName() + ", Status: " + saved.getStatus(),
+                Map.of("admin", effectiveAdmin, "reason", effectiveReason, "status", saved.getStatus(), "technician", saved.getTechnicianName()));
+
+        return saved;
     }
 
     public Optional<CaseDocument> getCase(String caseId, String orgId) {

@@ -1,21 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { CaseDocument } from './lib/types';
-import { fetchCases, createCase } from './api/client';
+import { CaseDocument, UserProfile } from './lib/types';
+import { fetchCases, createCase, getCurrentUser } from './api/client';
 import { db } from './lib/db';
 import { Navbar } from './components/Navbar';
 import { CaseListPage } from './components/CaseListPage';
 import { NewCasePage } from './components/NewCasePage';
 import { CaseDetailPage } from './components/CaseDetailPage';
+import { AdminPortal } from './components/AdminPortal';
+import { AccessDenied } from './components/AccessDenied';
 
 export function App() {
-  const [activeView, setActiveView] = useState<'list' | 'new' | 'detail'>('list');
+  const [currentUser, setCurrentUser] = useState<UserProfile>(getCurrentUser());
+  const [activeView, setActiveView] = useState<'list' | 'new' | 'detail' | 'admin'>(
+    currentUser.role === 'ADMIN' ? 'admin' : 'list'
+  );
   const [cases, setCases] = useState<CaseDocument[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     loadAllCases();
-  }, []);
+  }, [currentUser]);
 
   const loadAllCases = async () => {
     setIsLoading(true);
@@ -76,11 +81,27 @@ export function App() {
 
         data = [seed1, seed2];
       }
+
+      // Filter by technician if role is TECHNICIAN
+      if (currentUser.role === 'TECHNICIAN') {
+        data = data.filter(c => c.technicianName?.toLowerCase() === currentUser.name.toLowerCase());
+      }
+
       setCases(data);
     } catch (e) {
       console.error('Failed to load cases', e);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleUserChanged = (newUser: UserProfile) => {
+    setCurrentUser(newUser);
+    if (newUser.role === 'TECHNICIAN') {
+      // Technicians automatically land on their case list; forbidden from staying on admin portal
+      setActiveView('list');
+    } else {
+      setActiveView('admin');
     }
   };
 
@@ -90,7 +111,10 @@ export function App() {
   };
 
   const handleCreateCase = async (doc: Partial<CaseDocument>) => {
-    const created = await createCase(doc);
+    const created = await createCase({
+      ...doc,
+      technicianName: doc.technicianName || currentUser.name
+    });
     await loadAllCases();
     setSelectedCaseId(created.id);
     setActiveView('detail');
@@ -104,9 +128,66 @@ export function App() {
         activeView={activeView}
         onNewCase={() => setActiveView('new')}
         onHome={() => setActiveView('list')}
+        onOpenAdmin={() => setActiveView('admin')}
+        onUserChanged={handleUserChanged}
       />
 
       <main className="main-content">
+        {/* Role Banner Indicator */}
+        <div style={{
+          background: currentUser.role === 'ADMIN' ? '#fef2f2' : '#f0fdf4',
+          border: `1px solid ${currentUser.role === 'ADMIN' ? '#fecaca' : '#bbf7d0'}`,
+          borderRadius: '0.5rem',
+          padding: '0.6rem 1rem',
+          marginBottom: '1rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          fontSize: '0.8rem'
+        }}>
+          <div>
+            <strong>Active Portal:</strong>{' '}
+            <span style={{
+              fontWeight: 800,
+              color: currentUser.role === 'ADMIN' ? '#b91c1c' : '#15803d'
+            }}>
+              {currentUser.role === 'ADMIN' ? '🛡️ Administrator Workspace' : '🔧 Field Technician Portal'}
+            </span>
+            {' • '}
+            <span>Signed in as <strong>{currentUser.name}</strong> ({currentUser.location})</span>
+          </div>
+
+          <div>
+            {currentUser.role === 'ADMIN' ? (
+              <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                Master Access: Can inspect, override, reassign cases, manage EasyRules & safety notices
+              </span>
+            ) : (
+              <span style={{ color: '#15803d', fontWeight: 600 }}>
+                Field Mode: Viewing only cases assigned to {currentUser.name} (Admin portal restricted)
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* VIEW: ADMIN PORTAL */}
+        {activeView === 'admin' && (
+          currentUser.role === 'ADMIN' ? (
+            <AdminPortal
+              onInspectCase={handleSelectCase}
+              onSwitchToTechView={() => setActiveView('list')}
+            />
+          ) : (
+            <AccessDenied
+              technicianName={currentUser.name}
+              onReturnToCases={() => setActiveView('list')}
+            />
+          )
+        )}
+
+        {/* VIEW: CASE LIST */}
         {activeView === 'list' && (
           <CaseListPage
             cases={cases}
@@ -116,17 +197,19 @@ export function App() {
           />
         )}
 
+        {/* VIEW: NEW CASE */}
         {activeView === 'new' && (
           <NewCasePage
             onSave={handleCreateCase}
-            onCancel={() => setActiveView('list')}
+            onCancel={() => setActiveView(currentUser.role === 'ADMIN' ? 'admin' : 'list')}
           />
         )}
 
+        {/* VIEW: CASE DETAIL */}
         {activeView === 'detail' && activeCase && (
           <CaseDetailPage
             caseDoc={activeCase}
-            onBack={() => setActiveView('list')}
+            onBack={() => setActiveView(currentUser.role === 'ADMIN' ? 'admin' : 'list')}
             onRefresh={loadAllCases}
           />
         )}
@@ -141,7 +224,7 @@ export function App() {
         background: '#ffffff',
         marginTop: 'auto'
       }}>
-        <strong>WarrantyRadar India</strong> — Evidence-reconciliation layer for independent appliance technicians.
+        <strong>WarrantyRadar India</strong> — Evidence-reconciliation layer with Strict RBAC (Admin Master & Field Tech Portals).
         <br />
         Built with React + TypeScript PWA (IndexedDB), Java 21 Spring Boot Monolith (Easy Rules 4.1.0), MongoDB Atlas Local & Python OCR/RAG.
       </footer>

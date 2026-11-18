@@ -18,7 +18,7 @@ export interface CaseDocument {
   customerName?: string;
   customerPhone?: string;
   serviceLocation?: string;
-  status: 'OPEN' | 'WAITING_EVIDENCE' | 'ASSESSED' | 'CLOSED';
+  status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_EVIDENCE' | 'ASSESSED' | 'OVERRIDDEN' | 'CLOSED';
   issueSummary?: string;
   device?: DeviceIdentity;
   evidenceIds?: string[];
@@ -117,3 +117,52 @@ export interface RecallCheckResult {
   coverageLimitations: string;
   auditNote?: string;
 }
+
+export type UserRole = 'ADMIN' | 'TECHNICIAN';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  role: UserRole;
+  title: string;
+  location: string;
+}
+
+export interface AdminKpis {
+  totalCases: number;
+  openCases: number;
+  assessedCases: number;
+  overriddenCases: number;
+  closedCases: number;
+  activeRulesCount: number;
+  activeRecallsCount: number;
+  activeTechnicians: string[];
+  failingComponents: Record<string, number>;
+}
+
+export interface RuleDocument {
+  id: string;
+  ruleId: string;
+  brand: string;
+  productCategory: string;
+  component: string;
+  coverageType: string;
+  durationMonths: number;
+  clauseRef?: string;
+  sourceUrl?: string;
+  market?: string;
+  approvalStatus?: string;
+  approvedAt?: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  caseId: string;
+  organizationId: string;
+  eventType: string;
+  actor: string;
+  description: string;
+  timestamp: string;
+  metadata?: Record<string, any>;
+}
+

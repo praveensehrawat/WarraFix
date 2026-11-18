@@ -158,4 +158,35 @@ public class RecallService {
         } catch (Exception ignored) {}
         return new ArrayList<>(memoryNotices.values());
     }
+
+    public RecallNoticeDocument saveNotice(RecallNoticeDocument notice) {
+        if (notice.getId() == null || notice.getId().isBlank()) {
+            notice.setId("REC-IN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        }
+        if (notice.getNoticeId() == null || notice.getNoticeId().isBlank()) {
+            notice.setNoticeId(notice.getId());
+        }
+        if (notice.getPublishedAt() == null) {
+            notice.setPublishedAt(Instant.now());
+        }
+        notice.setLastVerifiedAt(Instant.now());
+        try {
+            if (repository != null) {
+                RecallNoticeDocument saved = repository.save(notice);
+                memoryNotices.put(saved.getNoticeId(), saved);
+                return saved;
+            }
+        } catch (Exception ignored) {}
+        memoryNotices.put(notice.getNoticeId(), notice);
+        return notice;
+    }
+
+    public boolean deleteNotice(String id) {
+        try {
+            if (repository != null) {
+                repository.deleteById(id);
+            }
+        } catch (Exception ignored) {}
+        return memoryNotices.remove(id) != null;
+    }
 }

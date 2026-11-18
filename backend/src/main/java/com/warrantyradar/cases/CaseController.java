@@ -24,8 +24,10 @@ public class CaseController {
 
     @GetMapping
     public ResponseEntity<List<CaseDocument>> list(
-            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId) {
-        return ResponseEntity.ok(service.listCases(orgId));
+            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-User-Name", required = false) String userName) {
+        return ResponseEntity.ok(service.listCases(orgId, role, userName));
     }
 
     @GetMapping("/{id}")
