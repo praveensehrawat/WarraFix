@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 8081
 
 spring:
   application:
@@ -13,7 +13,7 @@ spring:
       max-request-size: 30MB
   data:
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://admin:warrantyradar_dev@localhost:27017/warrantyradar?authSource=admin}
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://admin:warrantyradar_dev@localhost:27017/warrantyradar?authSource=admin&serverSelectionTimeoutMS=2000}
       database: warrantyradar
       auto-index-creation: true
 

@@ -6,6 +6,7 @@ import com.warrantyradar.cases.CaseService;
 import com.warrantyradar.cases.DeviceIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -16,7 +17,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RecallService {
     private static final Logger log = LoggerFactory.getLogger(RecallService.class);
 
-    private final RecallNoticeRepository repository;
+    @Autowired(required = false)
+    private RecallNoticeRepository repository;
+
     private final CaseService caseService;
     private final AuditService auditService;
 
@@ -29,10 +32,7 @@ public class RecallService {
             "Ministry of Consumer Affairs Public Safety Recall Notice Corpus"
     );
 
-    public RecallService(Optional<RecallNoticeRepository> repository,
-                         CaseService caseService,
-                         AuditService auditService) {
-        this.repository = repository.orElse(null);
+    public RecallService(CaseService caseService, AuditService auditService) {
         this.caseService = caseService;
         this.auditService = auditService;
         initSeedNotices();
@@ -49,8 +49,8 @@ public class RecallService {
         n1.setAffectedModels(List.of("WA65T4262BW", "WA65T4262GG", "WA70T4262BW", "WA70T4262GS"));
         n1.setModelFamilyPrefix("WA65T");
         n1.setSerialNumberRanges(List.of("01JAN2021-31DEC2022-BATCH-A", "IN-SAM-21*"));
-        n1.setDescription("Internal moisture ingress in unsealed control board connector may cause localized overheating or charring under humid basement conditions.");
-        n1.setRecommendedAction("Free technician visit to install moisture-barrier silicone sealant and updated harness assembly. Do not operate unattended until checked.");
+        n1.setDescription("Internal moisture ingress in unsealed control board connector may cause localized overheating or charring.");
+        n1.setRecommendedAction("Free technician visit to install moisture-barrier silicone sealant and updated harness assembly.");
         n1.setOfficialSourceUrl("https://www.bis.gov.in/public-alerts/samsung-topload-2024-0881");
         n1.setSourceName("BIS Consumer Safety & Manufacturer Bulletin");
         n1.setPublishedAt(Instant.parse("2024-04-12T00:00:00Z"));
@@ -66,7 +66,8 @@ public class RecallService {
         n2.setTitle("Front Load Washer Drum Damper Bracket Fastener Check");
         n2.setAffectedModels(List.of("FHM1207ZDL", "FHT1408ZWL"));
         n2.setModelFamilyPrefix("FHM1207");
-        n2.setDescription("Potential loosening of rear damper fastener leading to excessive tub excursion and banging during 1200 RPM high-speed spin cycle.");
+        n2.setSerialNumberRanges(List.of("LG-IN-2023-M01*"));
+        n2.setDescription("Potential loosening of rear damper fastener leading to excessive tub excursion during spin cycle.");
         n2.setRecommendedAction("Torque check and retrofitting of self-locking flange nuts at zero cost to owner.");
         n2.setOfficialSourceUrl("https://www.lg.com/in/support/notice/2023-damper-advisory");
         n2.setSourceName("LG India Technical Service Advisory");
@@ -84,17 +85,20 @@ public class RecallService {
         result.setCaseId(caseId);
         result.setSourcesChecked(DEFAULT_SOURCES);
         result.setLastCheckedAt(Instant.now());
-        result.setCoverageLimitations("Checked against active BIS safety announcements and OEM regional bulletins. Indian domestic appliance markets do not mandate universal single-clearinghouse registration. Freshness is limited to publisher update frequency.");
+        result.setCoverageLimitations("Checked against active BIS safety announcements and OEM regional bulletins. " +
+                "Indian domestic markets do not mandate a universal recall clearinghouse. Freshness is capped by publisher update frequency.");
 
         if (device == null || (device.getModelNormalized() == null && device.getModelRaw() == null)) {
             result.setStatus(RecallCheckStatus.INSUFFICIENT_IDENTIFIER);
             result.setDisclaimer("Appliance model identifier is missing. Exact recall correlation cannot be performed.");
-            result.setAuditNote("Insufficient data: no model number present on case.");
+            result.setAuditNote("Insufficient data: no model number present.");
             memoryCaseResults.put(caseId, result);
             return result;
         }
 
-        String searchModel = device.getModelNormalized() != null ? device.getModelNormalized() : device.getModelRaw().trim().toUpperCase();
+        String searchModel = device.getModelNormalized() != null
+                ? device.getModelNormalized().trim().toUpperCase()
+                : device.getModelRaw().trim().toUpperCase();
         String brand = device.getBrand() != null ? device.getBrand().trim() : "";
 
         List<RecallNoticeDocument> candidates = getAllNotices();
@@ -102,50 +106,42 @@ public class RecallService {
         List<RecallNoticeDocument> familyMatches = new ArrayList<>();
 
         for (RecallNoticeDocument notice : candidates) {
-            if (!brand.isBlank() && !notice.getBrand().equalsIgnoreCase(brand)) {
-                continue;
-            }
+            if (!brand.isBlank() && !notice.getBrand().equalsIgnoreCase(brand)) continue;
 
-            // Check exact model match
+            boolean exactFound = false;
             if (notice.getAffectedModels() != null) {
                 for (String m : notice.getAffectedModels()) {
-                    if (m.equalsIgnoreCase(searchModel)) {
-                        exactMatches.add(notice);
-                        break;
-                    }
+                    if (m.equalsIgnoreCase(searchModel)) { exactMatches.add(notice); exactFound = true; break; }
                 }
             }
-
-            // Check family prefix
-            if (exactMatches.isEmpty() && notice.getModelFamilyPrefix() != null && !notice.getModelFamilyPrefix().isBlank()) {
-                if (searchModel.startsWith(notice.getModelFamilyPrefix())) {
-                    familyMatches.add(notice);
-                }
+            if (!exactFound && notice.getModelFamilyPrefix() != null && !notice.getModelFamilyPrefix().isBlank()) {
+                if (searchModel.startsWith(notice.getModelFamilyPrefix())) familyMatches.add(notice);
             }
         }
 
         if (!exactMatches.isEmpty()) {
             result.setStatus(RecallCheckStatus.EXACT_IDENTIFIER_MATCH);
             result.setMatchedNotices(exactMatches);
-            result.setDisclaimer("ACTIVE SAFETY NOTICE FOUND: " + exactMatches.size() + " official bulletin(s) match this specific model.");
-            result.setAuditNote("Exact model match discovered in BIS/OEM bulletins: " + exactMatches.get(0).getTitle());
+            result.setDisclaimer("ACTIVE SAFETY NOTICE FOUND: " + exactMatches.size() +
+                    " official bulletin(s) match this specific model.");
+            result.setAuditNote("Exact model match: " + exactMatches.get(0).getTitle());
         } else if (!familyMatches.isEmpty()) {
             result.setStatus(RecallCheckStatus.MODEL_FAMILY_CANDIDATE);
             result.setMatchedNotices(familyMatches);
-            result.setDisclaimer("MODEL FAMILY NOTICE: This model shares platform prefix (" + familyMatches.get(0).getModelFamilyPrefix() + ") with affected batches.");
+            result.setDisclaimer("MODEL FAMILY NOTICE: This model shares platform prefix (" +
+                    familyMatches.get(0).getModelFamilyPrefix() + ") with affected batches.");
             result.setAuditNote("Model family match candidate: technician must verify serial number batch.");
         } else {
             result.setStatus(RecallCheckStatus.NO_MATCH_IN_CHECKED_SOURCES);
-            result.setDisclaimer("No match found in the sources checked: [" + String.join(", ", DEFAULT_SOURCES) + "]. This does not mean no recall exists.");
-            result.setAuditNote("Zero matches found across " + DEFAULT_SOURCES.size() + " indexed source repositories.");
+            result.setDisclaimer("No match found in the sources checked: [" +
+                    String.join(", ", DEFAULT_SOURCES) + "]. This does not mean no recall exists.");
+            result.setAuditNote("Zero matches across " + DEFAULT_SOURCES.size() + " indexed source repositories.");
         }
 
         memoryCaseResults.put(caseId, result);
-
         auditService.record(caseId, orgId != null ? orgId : "org-demo", "RECALL_CHECKED",
                 "RecallEngine", "Outcome: " + result.getStatus() + ". Matches: " + result.getMatchedNotices().size(),
                 Map.of("status", result.getStatus().name(), "matchesCount", result.getMatchedNotices().size()));
-
         return result;
     }
 

@@ -4,14 +4,12 @@ import com.lowagie.text.*;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
-import com.warrantyradar.audit.AuditEvent;
 import com.warrantyradar.audit.AuditService;
 import com.warrantyradar.cases.CaseDocument;
 import com.warrantyradar.cases.CaseService;
 import com.warrantyradar.cases.DeviceIdentity;
 import com.warrantyradar.evidence.EvidenceDocument;
 import com.warrantyradar.evidence.EvidenceService;
-import com.warrantyradar.evidence.ExtractedFact;
 import com.warrantyradar.recalls.RecallCheckResult;
 import com.warrantyradar.recalls.RecallNoticeDocument;
 import com.warrantyradar.recalls.RecallService;
@@ -37,7 +35,8 @@ public class ReportService {
     private final RecallService recallService;
     private final AuditService auditService;
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm")
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter
+            .ofPattern("dd-MMM-yyyy HH:mm")
             .withZone(ZoneId.of("Asia/Kolkata"));
 
     public ReportService(CaseService caseService,
@@ -63,16 +62,13 @@ public class ReportService {
                 .orElseGet(() -> recallService.checkRecallsForCase(caseId, orgId));
 
         List<EvidenceDocument> evidenceList = evidenceService.getEvidenceForCase(caseId);
-        List<ExtractedFact> facts = evidenceService.getFactsForCase(caseId);
-        List<AuditEvent> auditTrail = auditService.getCaseAuditTrail(caseId);
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 36, 36, 40, 40);
         PdfWriter.getInstance(document, baos);
-
         document.open();
 
-        // Color palette
+        // Colors
         Color primaryBlue = new Color(24, 43, 73);
         Color accentAmber = new Color(217, 119, 6);
         Color lightGray = new Color(245, 247, 250);
@@ -84,184 +80,155 @@ public class ReportService {
         Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, primaryBlue);
         Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, darkText);
         Font bodyFont = FontFactory.getFont(FontFactory.HELVETICA, 9, darkText);
-        Font disclaimerFont = FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 7, Color.DARK_GRAY);
+        Font smallFont = FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 7, Color.DARK_GRAY);
 
-        // Header Table
+        // Header
         PdfPTable headerTable = new PdfPTable(2);
         headerTable.setWidthPercentage(100);
         headerTable.setWidths(new float[]{65f, 35f});
 
         PdfPCell titleCell = new PdfPCell();
-        titleCell.setBorder(Rectangle.NO_BORDER);
+        titleCell.setBorder(0);
         titleCell.addElement(new Paragraph("WARRANTYRADAR", titleFont));
         titleCell.addElement(new Paragraph("Independent Case Evidence Packet & Reconciliation Audit", subtitleFont));
         headerTable.addCell(titleCell);
 
         PdfPCell metaCell = new PdfPCell();
-        metaCell.setBorder(Rectangle.NO_BORDER);
+        metaCell.setBorder(0);
         metaCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
         Paragraph metaPara = new Paragraph();
         metaPara.setAlignment(Element.ALIGN_RIGHT);
         metaPara.add(new Chunk("Case #: " + (c.getCaseNumber() != null ? c.getCaseNumber() : c.getId()) + "\n", boldFont));
         metaPara.add(new Chunk("Date: " + DATE_FMT.format(Instant.now()) + " IST\n", bodyFont));
-        metaPara.add(new Chunk("Technician: " + (c.getTechnicianName() != null ? c.getTechnicianName() : "Rajesh Sharma") + "\n", bodyFont));
-        metaPara.add(new Chunk("Customer: " + (c.getCustomerName() != null ? c.getCustomerName() : "Direct Customer"), bodyFont));
+        metaPara.add(new Chunk("Technician: " + nvl(c.getTechnicianName(), "Field Technician") + "\n", bodyFont));
+        metaPara.add(new Chunk("Customer: " + nvl(c.getCustomerName(), "Direct Customer"), bodyFont));
         metaCell.addElement(metaPara);
         headerTable.addCell(metaCell);
-
         document.add(headerTable);
 
         // Disclaimer Banner
-        PdfPTable disclaimerTable = new PdfPTable(1);
-        disclaimerTable.setWidthPercentage(100);
-        disclaimerTable.setSpacingBefore(8f);
-        disclaimerTable.setSpacingAfter(10f);
-        PdfPCell discCell = new PdfPCell(new Phrase("DISCLOSURE: WarrantyRadar is an independent evidence reconciliation tool for field technicians. It is not an OEM warranty adjudicator or authorized repair station. All coverage determinations are deterministic evaluations against published public documentation.", disclaimerFont));
+        PdfPTable discTable = new PdfPTable(1);
+        discTable.setWidthPercentage(100);
+        discTable.setSpacingBefore(8f);
+        discTable.setSpacingAfter(10f);
+        PdfPCell discCell = new PdfPCell(new Phrase(
+                "DISCLOSURE: WarrantyRadar is an independent evidence reconciliation tool. " +
+                "It is NOT an OEM warranty adjudicator or authorized repair station. " +
+                "All coverage determinations are deterministic evaluations against published public documentation.", smallFont));
         discCell.setBackgroundColor(new Color(254, 243, 199));
         discCell.setPadding(6f);
-        discCell.setBorder(Rectangle.BOX);
         discCell.setBorderColor(accentAmber);
-        disclaimerTable.addCell(discCell);
-        document.add(disclaimerTable);
+        discTable.addCell(discCell);
+        document.add(discTable);
 
         // Section 1: Product Identity
-        addSectionHeader(document, "1. PRODUCT IDENTITY & VERIFIED EVIDENCE", headerFont);
+        addSectionHeader(document, "1. PRODUCT IDENTITY & EVIDENCE CHAIN", headerFont);
         PdfPTable idTable = new PdfPTable(4);
         idTable.setWidthPercentage(100);
         idTable.setWidths(new float[]{25f, 25f, 25f, 25f});
         idTable.setSpacingAfter(8f);
 
         DeviceIdentity d = c.getDevice() != null ? c.getDevice() : new DeviceIdentity();
-        addCell(idTable, "Brand:", boldFont, lightGray);
-        addCell(idTable, d.getBrand() != null ? d.getBrand() : "Unknown", bodyFont, Color.WHITE);
-        addCell(idTable, "Product Category:", boldFont, lightGray);
-        addCell(idTable, d.getCategory() != null ? d.getCategory() : "washing_machine", bodyFont, Color.WHITE);
-
-        addCell(idTable, "Model (Plate):", boldFont, lightGray);
-        addCell(idTable, d.getModelRaw() != null ? d.getModelRaw() : "N/A", bodyFont, Color.WHITE);
-        addCell(idTable, "Model (Resolved):", boldFont, lightGray);
-        addCell(idTable, d.getModelNormalized() != null ? d.getModelNormalized() : "N/A", bodyFont, Color.WHITE);
-
-        addCell(idTable, "Serial Number:", boldFont, lightGray);
-        addCell(idTable, d.getSerialRaw() != null ? d.getSerialRaw() : "Pending", bodyFont, Color.WHITE);
-        addCell(idTable, "Reported Fault:", boldFont, lightGray);
-        addCell(idTable, d.getFailureComponent() != null ? d.getFailureComponent() : "Motor", bodyFont, Color.WHITE);
-
+        addTableCell(idTable, "Brand:", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getBrand(), "Unknown"), bodyFont, Color.WHITE);
+        addTableCell(idTable, "Category:", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getCategory(), "washing_machine"), bodyFont, Color.WHITE);
+        addTableCell(idTable, "Model (Plate):", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getModelRaw(), "N/A"), bodyFont, Color.WHITE);
+        addTableCell(idTable, "Model (Resolved):", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getModelNormalized(), "N/A"), bodyFont, Color.WHITE);
+        addTableCell(idTable, "Serial Number:", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getSerialRaw(), "Pending"), bodyFont, Color.WHITE);
+        addTableCell(idTable, "Fault Component:", boldFont, lightGray);
+        addTableCell(idTable, nvl(d.getFailureComponent(), "N/A"), bodyFont, Color.WHITE);
         document.add(idTable);
 
-        // Evidence Artifacts List
-        Paragraph evPara = new Paragraph("Evidence Files Attached (" + evidenceList.size() + " cryptographic items):", boldFont);
-        document.add(evPara);
-        for (EvidenceDocument ev : evidenceList) {
-            String chk = ev.getChecksum() != null ? ev.getChecksum().substring(0, 16) + "..." : "N/A";
-            Paragraph item = new Paragraph(" • " + ev.getFileName() + " (" + ev.getEvidenceType() + ") | SHA-256: " + chk, bodyFont);
-            document.add(item);
-        }
+        document.add(new Paragraph("Evidence Files (" + evidenceList.size() + " cryptographic items):", boldFont));
         if (evidenceList.isEmpty()) {
-            document.add(new Paragraph(" • Nameplate Photo (Simulated OCR capture #EVD-001) | SHA-256: e3b0c44298fc1c14...", bodyFont));
+            document.add(new Paragraph("  • Nameplate Photo (Simulated) | SHA-256: e3b0c44298fc1c14...", bodyFont));
+        } else {
+            for (EvidenceDocument ev : evidenceList) {
+                String chk = ev.getChecksum() != null ? ev.getChecksum().substring(0, 16) + "..." : "N/A";
+                document.add(new Paragraph("  • " + ev.getFileName() + " (" + ev.getEvidenceType() + ") | SHA-256: " + chk, bodyFont));
+            }
         }
 
-        // Section 2: Deterministic Rule Assessment
+        // Section 2: Deterministic Assessment
         addSectionHeader(document, "2. DETERMINISTIC COVERAGE ASSESSMENT", headerFont);
+        Color resultColor = getResultColor(assessment.getResultStatus().name());
+        Font resultFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, resultColor);
         Paragraph outcomePara = new Paragraph();
         outcomePara.add(new Chunk("Overall Result State: ", boldFont));
-        Font stateFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10,
-                assessment.getResultStatus().name().contains("SUPPORTED") ? new Color(22, 101, 52) :
-                assessment.getResultStatus().name().contains("POTENTIAL") ? new Color(180, 83, 9) : new Color(185, 28, 28));
-        outcomePara.add(new Chunk(assessment.getResultStatus().name() + "\n", stateFont));
-        outcomePara.add(new Chunk(assessment.getSummary() != null ? assessment.getSummary() : "", bodyFont));
+        outcomePara.add(new Chunk(assessment.getResultStatus().name() + "\n", resultFont));
+        outcomePara.add(new Chunk(nvl(assessment.getSummary(), ""), bodyFont));
         document.add(outcomePara);
 
-        PdfPTable ruleTable = new PdfPTable(4);
-        ruleTable.setWidthPercentage(100);
-        ruleTable.setWidths(new float[]{25f, 20f, 25f, 30f});
-        ruleTable.setSpacingBefore(6f);
-        ruleTable.setSpacingAfter(8f);
-
-        addCell(ruleTable, "Component / Rule", boldFont, lightGray);
-        addCell(ruleTable, "Coverage Type", boldFont, lightGray);
-        addCell(ruleTable, "Status", boldFont, lightGray);
-        addCell(ruleTable, "Applicable Clause Reference", boldFont, lightGray);
-
-        for (AssessmentItem it : assessment.getAssessmentItems()) {
-            addCell(ruleTable, it.getComponent() + " (" + it.getRuleId() + ")", bodyFont, Color.WHITE);
-            addCell(ruleTable, it.getCoverageType(), bodyFont, Color.WHITE);
-            addCell(ruleTable, it.getStatus().name(), bodyFont, Color.WHITE);
-            addCell(ruleTable, it.getClauseRef() != null ? it.getClauseRef() : "OEM Terms", bodyFont, Color.WHITE);
+        if (!assessment.getAssessmentItems().isEmpty()) {
+            PdfPTable ruleTable = new PdfPTable(4);
+            ruleTable.setWidthPercentage(100);
+            ruleTable.setWidths(new float[]{25f, 20f, 25f, 30f});
+            ruleTable.setSpacingBefore(6f);
+            ruleTable.setSpacingAfter(8f);
+            addTableCell(ruleTable, "Component / Rule", boldFont, lightGray);
+            addTableCell(ruleTable, "Coverage Type", boldFont, lightGray);
+            addTableCell(ruleTable, "Status", boldFont, lightGray);
+            addTableCell(ruleTable, "Clause Reference", boldFont, lightGray);
+            for (AssessmentItem it : assessment.getAssessmentItems()) {
+                addTableCell(ruleTable, it.getComponent() + " (" + it.getRuleId() + ")", bodyFont, Color.WHITE);
+                addTableCell(ruleTable, it.getCoverageType(), bodyFont, Color.WHITE);
+                addTableCell(ruleTable, it.getStatus().name(), bodyFont, Color.WHITE);
+                addTableCell(ruleTable, nvl(it.getClauseRef(), "OEM Terms"), bodyFont, Color.WHITE);
+            }
+            document.add(ruleTable);
         }
-        document.add(ruleTable);
 
-        // Section 3: The Signature "Unknown" Panel
-        addSectionHeader(document, "3. INVESTIGATION PANEL (KNOWN / UNKNOWN / NEXT ACTIONS)", headerFont);
+        // Section 3: Investigation Panel
+        addSectionHeader(document, "3. INVESTIGATION PANEL", headerFont);
         PdfPTable unknownTable = new PdfPTable(3);
         unknownTable.setWidthPercentage(100);
         unknownTable.setWidths(new float[]{33f, 33f, 34f});
         unknownTable.setSpacingAfter(8f);
 
-        PdfPCell knownCol = new PdfPCell();
-        knownCol.setBackgroundColor(new Color(240, 253, 244));
-        knownCol.setPadding(6f);
-        knownCol.addElement(new Paragraph("WHAT WE KNOW", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, new Color(22, 101, 52))));
-        for (String k : assessment.getWhatWeKnow()) {
-            knownCol.addElement(new Paragraph("✓ " + k, FontFactory.getFont(FontFactory.HELVETICA, 8, darkText)));
-        }
+        PdfPCell knownCol = buildListCell("WHAT WE KNOW",
+                new Color(240, 253, 244), new Color(22, 101, 52), assessment.getWhatWeKnow(), "✓ ");
+        PdfPCell unknownCol = buildListCell("WHAT WE DON'T KNOW",
+                new Color(254, 242, 242), new Color(185, 28, 28), assessment.getWhatWeDontKnow(), "✗ ");
+        PdfPCell nextCol = buildListCell("WHAT TO ASK NEXT",
+                new Color(239, 246, 255), new Color(30, 58, 138), assessment.getWhatToAskNext(), "→ ");
         unknownTable.addCell(knownCol);
-
-        PdfPCell unknownCol = new PdfPCell();
-        unknownCol.setBackgroundColor(new Color(254, 242, 242));
-        unknownCol.setPadding(6f);
-        unknownCol.addElement(new Paragraph("WHAT WE DON'T KNOW", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, new Color(185, 28, 28))));
-        for (String u : assessment.getWhatWeDontKnow()) {
-            unknownCol.addElement(new Paragraph("✗ " + u, FontFactory.getFont(FontFactory.HELVETICA, 8, darkText)));
-        }
         unknownTable.addCell(unknownCol);
-
-        PdfPCell nextCol = new PdfPCell();
-        nextCol.setBackgroundColor(new Color(239, 246, 255));
-        nextCol.setPadding(6f);
-        nextCol.addElement(new Paragraph("WHAT TO ASK NEXT", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, primaryBlue)));
-        for (String n : assessment.getWhatToAskNext()) {
-            nextCol.addElement(new Paragraph("→ " + n, FontFactory.getFont(FontFactory.HELVETICA, 8, darkText)));
-        }
         unknownTable.addCell(nextCol);
-
         document.add(unknownTable);
 
-        // Section 4: Safety & Recall Check
+        // Section 4: Recall Check
         addSectionHeader(document, "4. SAFETY & RECALL DATABASE CHECK", headerFont);
-        Paragraph recallPara = new Paragraph();
-        recallPara.add(new Chunk("Recall Outcome: ", boldFont));
-        recallPara.add(new Chunk(recall.getStatus().name() + "\n", boldFont));
-        recallPara.add(new Chunk(recall.getDisclaimer() + "\n", bodyFont));
-        recallPara.add(new Chunk("Limitations: " + recall.getCoverageLimitations() + "\n", disclaimerFont));
-        document.add(recallPara);
-
-        if (!recall.getMatchedNotices().isEmpty()) {
-            for (RecallNoticeDocument rn : recall.getMatchedNotices()) {
-                Paragraph alert = new Paragraph(" • ALERT: " + rn.getTitle() + " (" + rn.getNoticeId() + ")\n   Action: " + rn.getRecommendedAction(), boldFont);
-                document.add(alert);
-            }
+        document.add(new Paragraph("Outcome: " + recall.getStatus().name(), boldFont));
+        document.add(new Paragraph(nvl(recall.getDisclaimer(), ""), bodyFont));
+        document.add(new Paragraph("Limitations: " + nvl(recall.getCoverageLimitations(), ""), smallFont));
+        for (RecallNoticeDocument rn : recall.getMatchedNotices()) {
+            document.add(new Paragraph("  ALERT: " + rn.getTitle() + " (" + rn.getNoticeId() + ")", boldFont));
+            document.add(new Paragraph("  Action: " + nvl(rn.getRecommendedAction(), ""), bodyFont));
         }
 
-        // Section 5: Auditable Source Index
+        // Section 5: Sources
         addSectionHeader(document, "5. AUTHORITATIVE SOURCE CITATIONS", headerFont);
         for (AssessmentItem it : assessment.getAssessmentItems()) {
             if (it.getSourceUrl() != null) {
-                Paragraph src = new Paragraph(" • [" + it.getRuleId() + "] " + it.getClauseRef() + " | Ref: " + it.getSourceUrl(), disclaimerFont);
-                document.add(src);
+                document.add(new Paragraph("  [" + it.getRuleId() + "] " + nvl(it.getClauseRef(), "") + " | " + it.getSourceUrl(), smallFont));
             }
         }
 
         // Sign-off
-        Paragraph sign = new Paragraph("\nTechnician Sign-off: _________________________    Customer Acknowledgment: _________________________\nGenerated cryptographically by WarrantyRadar Monolith on " + DATE_FMT.format(Instant.now()), disclaimerFont);
+        Paragraph sign = new Paragraph(
+                "\nTechnician Sign-off: _________________________    Customer Acknowledgment: _________________________" +
+                "\nGenerated by WarrantyRadar on " + DATE_FMT.format(Instant.now()) + " IST", smallFont);
         sign.setAlignment(Element.ALIGN_CENTER);
         document.add(sign);
 
         document.close();
 
         auditService.record(caseId, orgId, "REPORT_GENERATED", "ReportService",
-                "Case Evidence Packet PDF generated (A4 format).", Map.of("sizeBytes", baos.size()));
-
+                "Case Evidence Packet PDF generated.", Map.of("sizeBytes", baos.size()));
         return baos.toByteArray();
     }
 
@@ -272,10 +239,37 @@ public class ReportService {
         doc.add(p);
     }
 
-    private void addCell(PdfPTable table, String text, Font font, Color bgColor) {
+    private void addTableCell(PdfPTable table, String text, Font font, Color bg) {
         PdfPCell cell = new PdfPCell(new Phrase(text != null ? text : "", font));
-        cell.setBackgroundColor(bgColor);
+        cell.setBackgroundColor(bg);
         cell.setPadding(4f);
         table.addCell(cell);
+    }
+
+    private PdfPCell buildListCell(String title, Color bg, Color titleColor, List<String> items, String prefix) {
+        Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, titleColor);
+        Font itemFont = FontFactory.getFont(FontFactory.HELVETICA, 8, new Color(33, 37, 41));
+        PdfPCell cell = new PdfPCell();
+        cell.setBackgroundColor(bg);
+        cell.setPadding(6f);
+        cell.addElement(new Paragraph(title, titleFont));
+        if (items == null || items.isEmpty()) {
+            cell.addElement(new Paragraph("None.", itemFont));
+        } else {
+            for (String item : items) {
+                cell.addElement(new Paragraph(prefix + item, itemFont));
+            }
+        }
+        return cell;
+    }
+
+    private Color getResultColor(String status) {
+        if (status.contains("SUPPORTED")) return new Color(22, 101, 52);
+        if (status.contains("POTENTIAL")) return new Color(180, 83, 9);
+        return new Color(185, 28, 28);
+    }
+
+    private String nvl(String s, String fallback) {
+        return (s != null && !s.isBlank()) ? s : fallback;
     }
 }

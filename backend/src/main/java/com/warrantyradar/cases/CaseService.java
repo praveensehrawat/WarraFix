@@ -3,6 +3,7 @@ package com.warrantyradar.cases;
 import com.warrantyradar.audit.AuditService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -14,18 +15,18 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CaseService {
     private static final Logger log = LoggerFactory.getLogger(CaseService.class);
 
-    private final CaseRepository repository;
+    @Autowired(required = false)
+    private CaseRepository repository;
+
     private final AuditService auditService;
     private final Map<String, CaseDocument> memoryStore = new ConcurrentHashMap<>();
 
-    public CaseService(Optional<CaseRepository> repository, AuditService auditService) {
-        this.repository = repository.orElse(null);
+    public CaseService(AuditService auditService) {
         this.auditService = auditService;
         initSeedCases();
     }
 
     private void initSeedCases() {
-        // Seed Case 1: Samsung Washing Machine - Motor Issue (Covered by 10-yr parts rule, Active Recall match)
         CaseDocument case1 = new CaseDocument();
         case1.setId("CASE-DEMO-001");
         case1.setCaseNumber("WR-2024-8841");
@@ -37,21 +38,19 @@ public class CaseService {
         case1.setStatus("OPEN");
         case1.setIssueSummary("Washer will not agitate or spin; grinding noise from lower motor housing.");
         case1.setOpenedAt(Instant.now().minus(2, ChronoUnit.HOURS));
-        
-        DeviceIdentity dev1 = new DeviceIdentity(
-            "Samsung",
-            "washing_machine",
-            "WA65T4262BW/TL",
-            "WA65T4262BW",
-            "07X453ZN800192K",
-            Instant.now().minus(3 * 365, ChronoUnit.DAYS), // 3 years old
-            "IN",
-            "motor"
-        );
+
+        DeviceIdentity dev1 = new DeviceIdentity();
+        dev1.setBrand("Samsung");
+        dev1.setCategory("washing_machine");
+        dev1.setModelRaw("WA65T4262BW/TL");
+        dev1.setModelNormalized("WA65T4262BW");
+        dev1.setSerialRaw("07X453ZN800192K");
+        dev1.setPurchaseDate(Instant.now().minus(3 * 365, ChronoUnit.DAYS));
+        dev1.setMarket("IN");
+        dev1.setFailureComponent("motor");
         case1.setDevice(dev1);
         memoryStore.put(case1.getId(), case1);
 
-        // Seed Case 2: LG Washing Machine - 11 Years Old (Expired coverage)
         CaseDocument case2 = new CaseDocument();
         case2.setId("CASE-DEMO-002");
         case2.setCaseNumber("WR-2024-8842");
@@ -64,16 +63,15 @@ public class CaseService {
         case2.setIssueSummary("Direct drive motor stator burnt out.");
         case2.setOpenedAt(Instant.now().minus(1, ChronoUnit.DAYS));
 
-        DeviceIdentity dev2 = new DeviceIdentity(
-            "LG",
-            "washing_machine",
-            "FHM1207ZDL",
-            "FHM1207ZDL",
-            "LG-IN-2013-X99",
-            Instant.now().minus(11 * 365, ChronoUnit.DAYS), // 11 years old
-            "IN",
-            "motor"
-        );
+        DeviceIdentity dev2 = new DeviceIdentity();
+        dev2.setBrand("LG");
+        dev2.setCategory("washing_machine");
+        dev2.setModelRaw("FHM1207ZDL");
+        dev2.setModelNormalized("FHM1207ZDL");
+        dev2.setSerialRaw("LG-IN-2013-X99");
+        dev2.setPurchaseDate(Instant.now().minus(11 * 365, ChronoUnit.DAYS));
+        dev2.setMarket("IN");
+        dev2.setFailureComponent("motor");
         case2.setDevice(dev2);
         memoryStore.put(case2.getId(), case2);
     }
@@ -83,20 +81,16 @@ public class CaseService {
             doc.setId("CASE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         }
         if (doc.getCaseNumber() == null || doc.getCaseNumber().isBlank()) {
-            doc.setCaseNumber("WR-" + (2024) + "-" + (1000 + new Random().nextInt(9000)));
+            doc.setCaseNumber("WR-2024-" + (1000 + new Random().nextInt(9000)));
         }
         doc.setOrganizationId(orgId != null ? orgId : "org-demo");
         doc.setOpenedAt(Instant.now());
         doc.setUpdatedAt(Instant.now());
-        if (doc.getStatus() == null) {
-            doc.setStatus("OPEN");
-        }
+        if (doc.getStatus() == null) doc.setStatus("OPEN");
 
-        // Normalize model string
         if (doc.getDevice() != null && doc.getDevice().getModelRaw() != null) {
             String raw = doc.getDevice().getModelRaw().trim().toUpperCase();
-            // remove region suffixes like /TL or /XTL for lookup
-            String normalized = raw.replaceAll("/.*$", "").replaceAll("[^A-Z0-9-]", "");
+            String normalized = raw.replaceAll("/.*$", "").replaceAll("[^A-Z0-9\\-]", "");
             doc.getDevice().setModelNormalized(normalized);
         }
 
@@ -104,16 +98,17 @@ public class CaseService {
             if (repository != null) {
                 CaseDocument saved = repository.save(doc);
                 memoryStore.put(saved.getId(), saved);
-                auditService.record(saved.getId(), saved.getOrganizationId(), "CASE_CREATED", 
-                        doc.getTechnicianName(), "Case created for model " + (doc.getDevice() != null ? doc.getDevice().getModelRaw() : "N/A"), Map.of());
+                auditService.record(saved.getId(), saved.getOrganizationId(), "CASE_CREATED",
+                        doc.getTechnicianName(), "Case created for model " +
+                                (doc.getDevice() != null ? doc.getDevice().getModelRaw() : "N/A"), Map.of());
                 return saved;
             }
         } catch (Exception e) {
-            log.warn("MongoDB unavailable. Falling back to memory storage for case: {}", e.getMessage());
+            log.warn("MongoDB unavailable, falling back to memory: {}", e.getMessage());
         }
 
         memoryStore.put(doc.getId(), doc);
-        auditService.record(doc.getId(), doc.getOrganizationId(), "CASE_CREATED", 
+        auditService.record(doc.getId(), doc.getOrganizationId(), "CASE_CREATED",
                 doc.getTechnicianName(), "Case created in local offline storage", Map.of());
         return doc;
     }
@@ -128,7 +123,6 @@ public class CaseService {
         } catch (Exception e) {
             log.warn("MongoDB unavailable for listCases: {}", e.getMessage());
         }
-
         return memoryStore.values().stream()
                 .filter(c -> effectiveOrg.equals(c.getOrganizationId()))
                 .sorted(Comparator.comparing(CaseDocument::getOpenedAt, Comparator.nullsLast(Comparator.reverseOrder())))

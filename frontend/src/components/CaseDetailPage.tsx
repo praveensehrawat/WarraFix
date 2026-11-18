@@ -138,7 +138,6 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
             title: 'Top-Load Washing Machine Drain Pump Control Board Inspection',
             affectedModels: ['WA65T4262BW', 'WA70T4262BW'],
             description: 'Internal moisture ingress in unsealed control board connector may cause localized overheating.',
-            recommended_action: 'Free technician visit to install silicone moisture-barrier.',
             recommendedAction: 'Free technician visit to install silicone moisture-barrier.',
             officialSourceUrl: 'https://bis.gov.in/alerts/2024-0881',
             sourceName: 'BIS Safety Directorate',
@@ -445,7 +444,7 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
                           <div style={{ fontWeight: 700, color: '#0f172a' }}>{n.title}</div>
                           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Notice #{n.noticeId} ({n.sourceName})</div>
                           <div style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '0.25rem' }}>
-                            Action: <strong>{n.recommendedAction || n.recommended_action}</strong>
+                            Action: <strong>{n.recommendedAction}</strong>
                           </div>
                         </div>
                       ))}

@@ -1,7 +1,7 @@
 import { CaseDocument, EvidenceDocument, ExtractedFact, AssessmentDocument, RecallCheckResult } from '../lib/types';
 import { db } from '../lib/db';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081';
 
 export async function fetchCases(): Promise<CaseDocument[]> {
   try {
