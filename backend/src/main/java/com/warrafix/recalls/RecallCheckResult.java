@@ -1,17 +1,34 @@
 package com.warrafix.recalls;
 
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+@Document(collection = "recall_checks")
 public class RecallCheckResult {
+    @Id
     private String caseId;
+
     private RecallCheckStatus status;
     private String disclaimer;
+
+    @Field("matched_notices")
     private List<RecallNoticeDocument> matchedNotices = new ArrayList<>();
+
+    @Field("sources_checked")
     private List<String> sourcesChecked = new ArrayList<>();
+
+    @Field("last_checked_at")
     private Instant lastCheckedAt;
+
+    @Field("coverage_limitations")
     private String coverageLimitations;
+
+    @Field("audit_note")
     private String auditNote;
 
     public RecallCheckResult() {}

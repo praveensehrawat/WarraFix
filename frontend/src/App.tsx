@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, ShieldCheck, Wrench } from 'lucide-react';
 import { CaseDocument, UserProfile } from './lib/types';
-import { fetchCases, createCase, getCurrentUser } from './api/client';
-import { db } from './lib/db';
+import { createCase, fetchCases, getCurrentUser } from './api/client';
 import { Navbar } from './components/Navbar';
 import { CaseListPage } from './components/CaseListPage';
 import { NewCasePage } from './components/NewCasePage';
 import { CaseDetailPage } from './components/CaseDetailPage';
 import { AdminPortal } from './components/AdminPortal';
 import { AccessDenied } from './components/AccessDenied';
+import { ToastContainer, ToastMessage } from './components/Toast';
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile>(getCurrentUser());
@@ -17,91 +18,54 @@ export function App() {
   const [cases, setCases] = useState<CaseDocument[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [queueRefreshTrigger, setQueueRefreshTrigger] = useState(0);
 
-  useEffect(() => {
-    loadAllCases();
-  }, [currentUser]);
+  const notify = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { ...toast, id }]);
+  }, []);
 
-  const loadAllCases = async () => {
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const loadAllCases = useCallback(async () => {
     setIsLoading(true);
     try {
       let data = await fetchCases();
-      if (!data || data.length === 0) {
-        // Seed default demo cases into IndexedDB if empty
-        const seed1: CaseDocument = {
-          id: 'CASE-DEMO-001',
-          caseNumber: 'WR-2024-8841',
-          organizationId: 'org-demo',
-          technicianName: 'Rajesh Sharma',
-          customerName: 'Sunita Menon',
-          customerPhone: '+91 98450 12345',
-          serviceLocation: 'Flat 402, Green Glen Layout, Bellandur, Bengaluru',
-          status: 'OPEN',
-          issueSummary: 'Washer will not agitate or spin; grinding noise from lower motor housing.',
-          openedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
-          device: {
-            brand: 'Samsung',
-            category: 'washing_machine',
-            modelRaw: 'WA65T4262BW/TL',
-            modelNormalized: 'WA65T4262BW',
-            serialRaw: '07X453ZN800192K',
-            failureComponent: 'motor',
-            market: 'IN',
-            purchaseDate: new Date(Date.now() - 3 * 365 * 86400 * 1000).toISOString()
-          }
-        };
-
-        const seed2: CaseDocument = {
-          id: 'CASE-DEMO-002',
-          caseNumber: 'WR-2024-8842',
-          organizationId: 'org-demo',
-          technicianName: 'Mohammed Farooq',
-          customerName: 'Vikram Singhania',
-          customerPhone: '+91 98110 56789',
-          serviceLocation: 'B-12, Sector 62, Noida',
-          status: 'OPEN',
-          issueSummary: 'Direct drive motor stator burnt out.',
-          openedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-          device: {
-            brand: 'LG',
-            category: 'washing_machine',
-            modelRaw: 'FHM1207ZDL',
-            modelNormalized: 'FHM1207ZDL',
-            serialRaw: 'LG-IN-2013-X99',
-            failureComponent: 'motor',
-            market: 'IN',
-            purchaseDate: new Date(Date.now() - 11 * 365 * 86400 * 1000).toISOString()
-          }
-        };
-
-        await db.cases.bulkPut([
-          { id: seed1.id, caseNumber: seed1.caseNumber!, brand: 'Samsung', model: 'WA65T4262BW', status: 'OPEN', customerName: 'Sunita Menon', synced: true, lastModified: Date.now(), data: seed1 },
-          { id: seed2.id, caseNumber: seed2.caseNumber!, brand: 'LG', model: 'FHM1207ZDL', status: 'OPEN', customerName: 'Vikram Singhania', synced: true, lastModified: Date.now(), data: seed2 }
-        ]);
-
-        data = [seed1, seed2];
-      }
-
-      // Filter by technician if role is TECHNICIAN
       if (currentUser.role === 'TECHNICIAN') {
-        data = data.filter(c => c.technicianName?.toLowerCase() === currentUser.name.toLowerCase());
+        data = data.filter((c) => c.technicianName?.toLowerCase() === currentUser.name.toLowerCase());
       }
-
       setCases(data);
+      setQueueRefreshTrigger((n) => n + 1);
     } catch (e) {
       console.error('Failed to load cases', e);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [currentUser]);
+
+  useEffect(() => {
+    loadAllCases();
+  }, [loadAllCases]);
 
   const handleUserChanged = (newUser: UserProfile) => {
     setCurrentUser(newUser);
     if (newUser.role === 'TECHNICIAN') {
-      // Technicians automatically land on their case list; forbidden from staying on admin portal
       setActiveView('list');
+      notify({
+        type: 'info',
+        title: `Switched to Field Technician Portal`,
+        description: `Viewing assigned territory cases for ${newUser.name}.`
+      });
     } else {
       setActiveView('admin');
+      notify({
+        type: 'info',
+        title: `Switched to Admin Command`,
+        description: `Signed in as ${newUser.name} (${newUser.title}).`
+      });
     }
   };
 
@@ -113,14 +77,20 @@ export function App() {
   const handleCreateCase = async (doc: Partial<CaseDocument>) => {
     const created = await createCase({
       ...doc,
-      technicianName: doc.technicianName || currentUser.name
+      technicianName: doc.technicianName || (currentUser.role === 'TECHNICIAN' ? currentUser.name : 'Rajesh Sharma')
     });
     await loadAllCases();
     setSelectedCaseId(created.id);
     setActiveView('detail');
+    notify({
+      type: 'success',
+      title: 'Doorstep Case Created',
+      description: `Dossier ${created.caseNumber || created.id} initialized and anchored.`
+    });
   };
 
-  const activeCase = cases.find(c => c.id === selectedCaseId);
+  const activeCase = cases.find((c) => c.id === selectedCaseId);
+  const isAdmin = currentUser.role === 'ADMIN';
 
   return (
     <div className="app-container">
@@ -130,62 +100,72 @@ export function App() {
         onHome={() => setActiveView('list')}
         onOpenAdmin={() => setActiveView('admin')}
         onUserChanged={handleUserChanged}
+        queueRefreshTrigger={queueRefreshTrigger}
       />
 
       <main className="main-content">
-        {/* Role Banner Indicator */}
-        <div style={{
-          background: currentUser.role === 'ADMIN' ? '#fef2f2' : '#f0fdf4',
-          border: `1px solid ${currentUser.role === 'ADMIN' ? '#fecaca' : '#bbf7d0'}`,
-          borderRadius: '0.5rem',
-          padding: '0.6rem 1rem',
-          marginBottom: '1rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          fontSize: '0.8rem'
-        }}>
-          <div>
-            <strong>Active Portal:</strong>{' '}
-            <span style={{
-              fontWeight: 800,
-              color: currentUser.role === 'ADMIN' ? '#b91c1c' : '#15803d'
-            }}>
-              {currentUser.role === 'ADMIN' ? '🛡️ Administrator Workspace' : '🔧 Field Technician Portal'}
+        {/* RBAC Role Telemetry Bar */}
+        <div
+          style={{
+            background: isAdmin ? 'var(--danger-bg)' : 'var(--success-bg)',
+            border: `1px solid ${isAdmin ? 'var(--danger-border)' : 'var(--success-border)'}`,
+            borderRadius: '0.6rem',
+            padding: '0.62rem 1rem',
+            marginBottom: '1.15rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+            fontSize: '0.8rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontWeight: 800,
+                color: isAdmin ? 'var(--danger-text)' : 'var(--success-text)'
+              }}
+            >
+              {isAdmin ? <ShieldCheck size={15} /> : <Wrench size={14} />}
+              {isAdmin ? 'Administrator Workspace' : 'Field Technician Portal'}
             </span>
-            {' • '}
-            <span>Signed in as <strong>{currentUser.name}</strong> ({currentUser.location})</span>
+            <span style={{ color: 'var(--text-light)' }}>•</span>
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Signed in as <strong style={{ color: 'var(--text-main)' }}>{currentUser.name}</strong> ({currentUser.territory || currentUser.location})
+            </span>
           </div>
 
-          <div>
-            {currentUser.role === 'ADMIN' ? (
-              <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                Master Access: Can inspect, override, reassign cases, manage EasyRules & safety notices
-              </span>
-            ) : (
-              <span style={{ color: '#15803d', fontWeight: 600 }}>
-                Field Mode: Viewing only cases assigned to {currentUser.name} (Admin portal restricted)
-              </span>
-            )}
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: '0.76rem',
+              color: isAdmin ? 'var(--danger-text)' : 'var(--success-text)'
+            }}
+          >
+            {isAdmin
+              ? 'Master RBAC: Inspect, override, reassign & manage authoritative rules'
+              : `Field Isolation: Viewing cases assigned to ${currentUser.name} only`}
           </div>
         </div>
 
         {/* VIEW: ADMIN PORTAL */}
-        {activeView === 'admin' && (
-          currentUser.role === 'ADMIN' ? (
+        {activeView === 'admin' &&
+          (isAdmin ? (
             <AdminPortal
               onInspectCase={handleSelectCase}
               onSwitchToTechView={() => setActiveView('list')}
+              onNotify={notify}
             />
           ) : (
             <AccessDenied
               technicianName={currentUser.name}
               onReturnToCases={() => setActiveView('list')}
             />
-          )
-        )}
+          ))}
 
         {/* VIEW: CASE LIST */}
         {activeView === 'list' && (
@@ -201,33 +181,68 @@ export function App() {
         {activeView === 'new' && (
           <NewCasePage
             onSave={handleCreateCase}
-            onCancel={() => setActiveView(currentUser.role === 'ADMIN' ? 'admin' : 'list')}
+            onCancel={() => setActiveView(isAdmin ? 'admin' : 'list')}
           />
         )}
 
         {/* VIEW: CASE DETAIL */}
-        {activeView === 'detail' && activeCase && (
-          <CaseDetailPage
-            caseDoc={activeCase}
-            onBack={() => setActiveView(currentUser.role === 'ADMIN' ? 'admin' : 'list')}
-            onRefresh={loadAllCases}
-          />
-        )}
+        {activeView === 'detail' &&
+          (activeCase ? (
+            <CaseDetailPage
+              caseDoc={activeCase}
+              onBack={() => setActiveView(isAdmin ? 'admin' : 'list')}
+              onRefresh={loadAllCases}
+              onNotify={notify}
+            />
+          ) : (
+            <div className="card" style={{ padding: '2.5rem 1.5rem', textAlign: 'center', maxWidth: 520, margin: '2rem auto' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                Case Not Found in Active View
+              </h3>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '0.4rem 0 1.25rem 0' }}>
+                This dossier may belong to another territory or has not finished syncing.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setActiveView(isAdmin ? 'admin' : 'list')}
+              >
+                <ArrowLeft size={15} />
+                Return to Portal
+              </button>
+            </div>
+          ))}
       </main>
 
-      <footer style={{
-        textAlign: 'center',
-        padding: '1.25rem',
-        fontSize: '0.75rem',
-        color: '#64748b',
-        borderTop: '1px solid #e2e8f0',
-        background: '#ffffff',
-        marginTop: 'auto'
-      }}>
-        <strong>WarraFix India</strong> — Evidence-reconciliation layer with Strict RBAC (Admin Master & Field Tech Portals).
-        <br />
-        Built with React + TypeScript PWA (IndexedDB), Java 21 Spring Boot Monolith (Easy Rules 4.1.0), MongoDB Atlas Local & Python OCR/RAG.
+      <footer
+        style={{
+          textAlign: 'center',
+          padding: '1.2rem 1rem',
+          fontSize: '0.75rem',
+          color: 'var(--text-muted)',
+          borderTop: '1px solid var(--border)',
+          background: '#ffffff',
+          marginTop: 'auto'
+        }}
+      >
+        <strong style={{ color: 'var(--text-secondary)' }}>WarraFix</strong> — Evidence-First Warranty Reconciliation &amp; Field Diagnostics Platform
+        <div style={{ marginTop: '0.2rem', color: 'var(--text-light)' }}>
+          React + TypeScript PWA (IndexedDB) • Java 21 Spring Boot (Easy Rules 4.1.0) • MongoDB Atlas &amp; Python OCR/RAG
+        </div>
+        <div style={{ marginTop: '0.35rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+          WarraFix © {new Date().getFullYear()}{' '}
+          <a
+            href="https://github.com/praveensehrawat"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 700 }}
+          >
+            Praveen Sehrawat
+          </a>
+        </div>
       </footer>
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

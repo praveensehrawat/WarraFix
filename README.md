@@ -1,40 +1,68 @@
-# WarraFix 📡🇮🇳
+<div align="center">
 
-> **The evidence-first repair and warranty case workspace for independent appliance technicians in India.**
+# WarraFix
 
-Solo technicians and small repair shops (89% of India's 11,179 repair businesses) face a daily dilemma at the customer's door:
-* **"Is this motor under 10-year warranty, and does it cover labor?"**
-* **"Is there an active safety recall or service bulletin for this washer batch?"**
-* **"How do I prove the diagnostic findings to the homeowner so they trust my repair quote?"**
+**The evidence-first warranty reconciliation, safety recall screening, and field diagnostics workspace for independent appliance technicians.**
 
-India has no central recall database. Official warranty clauses are buried in multi-page manuals, and homeowners lose paper bills. Technicians either guess, overcharge, or make endless phone calls to service centers while standing on the customer's balcony.
+[![Java 21](https://img.shields.io/badge/Java-21_LTS-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.3-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Easy Rules](https://img.shields.io/badge/Easy_Rules-4.1.0-0EA5E9)](https://github.com/j-easy/easy-rules)
+[![React 18](https://img.shields.io/badge/React-18_TypeScript-61DAFB?logo=react&logoColor=111827)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/Python-FastAPI_3.12-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas_8.0-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![License](https://img.shields.io/badge/License-Apache_2.0-2563EB)](LICENSE)
 
-**WarraFix creates one traceable, versioned case:**
-1. Captures appliance rating plate photos & extracts data via OCR.
-2. Requires technician confirmation of key facts (raw file → extracted fact → technician-verified fact).
-3. Evaluates deterministic warranty coverage using **Easy Rules 4.1.0** (zero LLM hallucinations in coverage rules).
-4. Screens models against **Bureau of Indian Standards (BIS)** and OEM safety bulletins.
-5. Populates the signature **"Unknown" Panel** (`What We Know / What We Don't Know / What To Ask Next`).
-6. Generates a cryptographic, source-cited **Case Evidence Packet (A4 PDF)** that serves as the trust document for both technician and customer.
+</div>
 
 ---
 
-## 🏛 System Architecture
+## Why WarraFix?
+
+Independent technicians and small repair workshops handle the vast majority of doorstep appliance service across India, yet face three daily obstacles at the homeowner's door:
+
+1. **Buried Warranty Terms:** Does a Samsung Digital Inverter motor carry 10-year coverage for parts only, or labor too?
+2. **Fragmented Safety Bulletins:** India has no single universal consumer recall portal; field techs rarely learn of moisture or earthing hazards until failures recur.
+3. **Basement Dead Zones & Trust:** Utility corridors and basement flats drop 4G signal, and homeowners lose paper GST invoices—leading to billing friction.
+
+**WarraFix** creates a single auditable, offline-capable case docket:
+- **Captures & hashes evidence** (`SHA-256` leaf digests + interactive Merkle seal matrix).
+- **Requires technician sign-off** (`raw file -> OCR proposal -> human-verified fact`) before any rule fires.
+- **Executes deterministic rules via Easy Rules 4.1.0** (zero LLM hallucinations in warranty evaluation).
+- **Screens BIS & OEM safety campaigns** with mandatory non-adjudication disclosures.
+- **Exports source-cited A4 PDF Evidence Packets** (`OpenPDF`) and **5-language regional doorstep briefings** (Hindi, Kannada, Tamil, Telugu, English) with speech synthesis.
+
+---
+
+## Key Capabilities
+
+### Dual-Portal Role-Based Access Control (RBAC)
+* **Admin Command Portal (`ADMIN`):** Live organizational KPIs, technician territory workload telemetry, subsystem defect charts, live case reassignment & audited overrides (`PUT /api/v1/admin/cases/{id}/override`), human-approved **EasyRules** clause builder, BIS/OEM **Safety Bulletin** publisher, and immutable **Audit Feed**.
+* **Field Technician Portal (`TECHNICIAN`):** Strict tenant and technician isolation (`403 Forbidden` on `/api/v1/admin/**`), filtered doorstep case queue, and zero-network **IndexedDB Basement Mode**.
+
+### Futuristic Technician Diagnostics Suite
+* **Interactive Appliance Topology HUD:** Clickable 6-node SVG subsystem schematic (`PCB`, `Drive Motor`, `Spider Drum`, `Drain Pump`, `Inlet Valve`, `Door Lock`) mapped directly to case findings.
+* **5-Axis Evidence Sufficiency Radar:** Real-time claim readiness score across *Label OCR*, *Defect Proof*, *Invoice Chain*, *Surge Defense*, and *Policy Clause*.
+* **WarraFix Error Code Decrypter:** Instant multimeter impedance specs and Indian grid voltage diagnostics (`3C/3E`, `LE`, `OE`, `UE`, `dE`, etc.).
+* **Regional Customer Script (TTS):** Clear coverage vs. labor explanation cards in `HI`, `KN`, `TA`, `TE`, and `EN` with `Web Speech API` readout and WhatsApp share formatting.
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TD
     subgraph Client ["Client Layer (Offline-First PWA)"]
-        UI["React + TypeScript PWA"]
-        IDB[("Dexie IndexedDB\n(Basement Mode)")]
+        UI["React 18 + TypeScript + Vite"]
+        IDB[("Dexie IndexedDB\n(Offline Basement Sync Queue)")]
         UI <--> IDB
     end
 
-    subgraph Backend ["Core Monolith (Java 21 + Spring Boot 3.4.x)"]
-        API["REST Controllers\n(Cases, Evidence, Audits)"]
-        RulesEngine["Easy Rules 4.1.0\n(Deterministic Rules Engine)"]
-        RecallEngine["Multi-Tier Recall Screener\n(Exact / Prefix / Description)"]
-        PDFGen["OpenPDF Packet Engine\n(A4 Evidence Packet Stream)"]
-        AuditLog["Cryptographic Audit Trail\n(SHA-256 Hashes)"]
+    subgraph Backend ["Core Modular Monolith (Java 21 + Spring Boot 3.4.3 :8081)"]
+        API["REST Controllers & RBAC Guard"]
+        RulesEngine["Easy Rules 4.1.0\n(Deterministic Rule Engine)"]
+        RecallEngine["Multi-Tier Recall Screener\n(Exact / Family Prefix / Disclaimer)"]
+        PDFGen["OpenPDF 2.0.3 Engine\n(A4 Evidence Packet)"]
+        AuditLog["Cryptographic Audit Service\n(SHA-256 Evidence Chain)"]
 
         API --> RulesEngine
         API --> RecallEngine
@@ -42,21 +70,21 @@ flowchart TD
         API --> AuditLog
     end
 
-    subgraph AIService ["AI Service (Python 3.12 + FastAPI)"]
-        OCR["PaddleOCR 3.7.0\n(Rating Plate & Bill Parser)"]
-        Embedding["Sentence Transformers\n(all-MiniLM-L6-v2 384-dim)"]
-        Hybrid["Hybrid Search Engine\n($rankFusion 70% Vector / 30% Lexical)"]
-        Narrative["Grok 4.1 Fast\n(Audited Narrative Drafter)"]
+    subgraph AIService ["AI Microservice (Python 3.12 + FastAPI :8000)"]
+        OCR["PaddleOCR + Regex Parser"]
+        Embedding["Sentence Transformers\n(all-MiniLM-L6-v2, 384-dim)"]
+        Hybrid["MongoDB $rankFusion Search\n(70% Vector / 30% BM25)"]
+        Narrative["Audited Narrative Drafter"]
     end
 
     subgraph Database ["Data & Storage Layer"]
-        Mongo[("MongoDB Atlas Local 8.0.6\n• Vector Search (384-dim)\n• Atlas Search BM25\n• Compound Indexes")]
-        LocalDisk[("Evidence Storage\n/data/evidence/")]
+        Mongo[("MongoDB Atlas Local 8.0.6\n(Fallback to In-Memory Store if Offline)")]
+        LocalDisk[("Evidence Vault\n./data/evidence/")]
     end
 
     UI -->|REST / JSON| API
-    API -->|Internal WebClient| OCR
-    API -->|Internal WebClient| Hybrid
+    API -->|WebClient 3s Timeout| OCR
+    API -->|WebClient| Hybrid
     RulesEngine --> Mongo
     RecallEngine --> Mongo
     API --> LocalDisk
@@ -64,172 +92,158 @@ flowchart TD
 
 ---
 
-## 🧩 Tech Stack & The 20,000 IQ Decisions
+## Tech Stack
 
-| Layer | Technology | Architectural Rationale |
+| Layer | Technology | Rationale |
 | :--- | :--- | :--- |
-| **Frontend** | React 18, TypeScript, Vite, Dexie (IndexedDB) | **Works offline in basements.** Technicians frequently lose cellular connectivity in utility corridors and basements. IndexedDB caches cases locally with optimistic UI. |
-| **Core Backend** | Java 21 LTS + Spring Boot 3.4.x (Virtual Threads) | **Owns deterministic rules, isolation & audit trail.** Legal warranty adjudication must never be delegated to an LLM. Easy Rules 4.1.0 POJOs guarantee 100% predictable, repeatable coverage decisions. |
-| **AI Service** | Python 3.12 + FastAPI | Fast image OCR (PaddleOCR), embeddings generation, and hybrid retrieval. Returns *proposals*; the Java monolith validates, checks human approvals, and stores. |
-| **Embeddings & Search** | `all-MiniLM-L6-v2` (384 Dimensions) + MongoDB `$rankFusion` | Vector search (70%) + Lexical BM25 (30%). Alphanumeric model numbers (e.g. `WA65T4262BW`) must rank high, while natural language symptom queries still match relevant clauses. |
-| **PDF Packet** | OpenPDF 2.0.3 | Generates downloadable A4 Case Evidence Packets with cryptographic hashes, clause citations, and disclaimer watermarks. |
+| **Frontend** | React 18, TypeScript, Vite, Dexie (IndexedDB), Lucide Icons | Offline-first field reliability in zero-signal basements with crisp SVG telemetry. |
+| **Core Backend** | Java 21 LTS, Spring Boot 3.4.3, Easy Rules 4.1.0, OpenPDF 2.0.3 | Strict tenant isolation, auditability, and 100% deterministic policy evaluation without AI hallucination risk. |
+| **AI Service** | Python 3.12, FastAPI, `all-MiniLM-L6-v2` (384-dim), PaddleOCR | Proposes rating-plate fields and semantic clause matches; technicians verify every fact before rule execution. |
+| **Database** | MongoDB Atlas Local 8.0.6 (`$rankFusion` Vector + BM25) | Combines exact alphanumeric model matching (`WA65T4262BW`) with symptom search; seamless in-memory fallback for standalone demos. |
 
 ---
 
-## ⚖️ The 5 Grounded Result States
+## The 5 Grounded Result States
 
-WarraFix **never says "approved" or "safe"** because third-party technicians cannot legally bind manufacturers. It returns five defensible states:
+WarraFix **never outputs "approved" or "safe"** because independent technicians do not legally bind OEMs:
 
-1. `SUPPORTED_BY_EVIDENCE`: Component qualifies under an authoritative, human-approved OEM warranty clause.
-2. `POTENTIAL_COVERAGE`: Model matches coverage criteria, but proof of purchase (GST invoice / bill) remains pending technician verification.
-3. `NOT_SUPPORTED_BY_KNOWN_RULE`: Appliance age or component exceeds all published manufacturer terms.
-4. `UNABLE_TO_DETERMINE`: Model number or failure component could not be resolved from provided evidence.
-5. `SOURCE_REVIEW_REQUIRED`: No verified rule exists in the database for this specific brand/subsystem; manual escalation required.
+1. `SUPPORTED_BY_EVIDENCE` — Verified component, model, and age match a human-approved OEM warranty rule.
+2. `POTENTIAL_COVERAGE` — Matching OEM rule exists, pending retail GST invoice or date verification.
+3. `NOT_SUPPORTED_BY_KNOWN_RULE` — Appliance age exceeds all active published terms.
+4. `UNABLE_TO_DETERMINE` — Brand or model number has not yet been resolved from evidence.
+5. `SOURCE_REVIEW_REQUIRED` — No human-approved rule exists for this brand/subsystem pair.
 
----
-
-## 🔍 The Signature "Unknown" Panel
-
-The app guides technicians through ambiguous on-site diagnoses by dividing findings into three actionable columns:
-* **What We Know**: Verified brand, normalized model, component under test, calculated age in months.
-* **What We Don't Know**: Missing retail invoice, whether warranty was registered online, unknown motor winding resistance.
-* **What To Ask Next**: Actionable next steps (e.g., *"Ask homeowner for Amazon/Flipkart invoice SMS"*, *"Measure motor stator coil impedance with multimeter"*).
+**Recall Screener Rule:** Zero-match checks always return `NO_MATCH_IN_CHECKED_SOURCES` alongside explicit checked-source disclosures—never claiming an appliance is risk-free.
 
 ---
 
-## 🚨 Safety & Recall Screener
+## Quick Start
 
-India has no unified recall clearinghouse. WarraFix screens active bulletins from:
-1. Bureau of Indian Standards (BIS) Public Safety Alerts Repository.
-2. OEM Technical Service Advisory Bulletins (India region).
-3. Ministry of Consumer Affairs Safety Campaigns.
-
-**Mandatory Trust Rule:** The recall engine **never returns "No recall exists" or "Safe"**. If zero notices match, it returns:
-> `NO_MATCH_IN_CHECKED_SOURCES` — *"No match found in the sources checked: [BIS, OEM Service Bulletins]. This does not mean no recall exists."*
-
----
-
-## 🚀 Quick Start Guide
-
-### Option 1: Docker Compose (All-in-One)
+### Option 1: Docker Compose (Full Stack)
 
 ```bash
 # 1. Clone repository
-git clone <your-repo-url>
-cd WarantyRadar
+git clone https://github.com/praveensehrawat/WarraFix.git
+cd WarraFix
 
-# 2. Configure environment
+# 2. Create local environment file
 cp .env.example .env
 
-# 3. Boot MongoDB Atlas Local, Backend, AI Service, and Frontend
+# 3. Build and launch MongoDB Atlas Local, Backend (:8081), AI Service (:8000), and Frontend (:5173)
 docker compose up -d --build
-
-# 4. Check services status
-docker compose ps
 ```
 
-* Frontend PWA: `http://localhost:5173`
-* Backend API: `http://localhost:8080/api/v1/health`
-* AI Service: `http://localhost:8000/health`
+* **Frontend PWA:** `http://localhost:5173`
+* **Backend API Health:** `http://localhost:8081/api/v1/health`
+* **AI Service Health:** `http://localhost:8000/health`
 
 ---
 
-### Option 2: Native Development Mode
+### Option 2: Native Local Development
 
-#### 1. Java 21 Backend
+#### 1. Java 21 Backend (`:8081`)
+> Works standalone (graceful in-memory store) or connected to local MongoDB on `27017`. Requires **JDK 21**.
 ```bash
 cd backend
-mvn clean spring-boot:run
+mvn test
+mvn spring-boot:run
 ```
-*Health endpoint:* `http://localhost:8080/api/v1/health`
 
-#### 2. Python AI Service
-```bash
-cd ai-service
-python -m venv venv
-# Windows:
-.\venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-*AI Health endpoint:* `http://localhost:8000/health`
-
-#### 3. React Frontend PWA
+#### 2. React + TypeScript PWA (`:5173`)
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-*Open:* `http://localhost:5173`
 
----
-
-## 🧪 Verification & Test Scenarios
-
-| Scenario | Model | Fault | Expected Result State | Recall Outcome |
-| :--- | :--- | :--- | :--- | :--- |
-| **Scenario 1** | Samsung `WA65T4262BW` (3 yrs old) | Motor | `SUPPORTED_BY_EVIDENCE` (10-yr parts covered, labor billable) | `EXACT_IDENTIFIER_MATCH` (Drain pump control board moisture alert) |
-| **Scenario 2** | LG `FHM1207ZDL` (11 yrs old) | Motor | `NOT_SUPPORTED_BY_KNOWN_RULE` (Exceeds 10-year term) | `NO_MATCH_IN_CHECKED_SOURCES` |
-| **Scenario 3** | Whirlpool `WH-ROYAL-75` (1.5 yrs old) | Drain Pump | `SUPPORTED_BY_EVIDENCE` (24-month parts & labor) | `MODEL_FAMILY_CANDIDATE` (Earthing lug advisory) |
-
----
-
-## 📁 Repository Structure
-
+#### 3. Python AI Microservice (`:8000`, optional)
+```bash
+cd ai-service
+python -m venv .venv
+# Windows: .\.venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-WarantyRadar/
-├── docker-compose.yml          # Full multi-container orchestration
-├── .env.example                # Environment variables template
+
+---
+
+## Core REST API Endpoints
+
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/health` | Public | Backend health & Easy Rules engine metadata |
+| `GET` / `POST` | `/api/v1/cases` | Tech / Admin | List cases (tech-isolated) or open a new doorstep docket |
+| `POST` | `/api/v1/cases/{caseId}/evidence` | Tech / Admin | Upload nameplate/invoice photo, compute SHA-256, run OCR |
+| `POST` | `/api/v1/facts/{factId}/confirm` | Tech / Admin | Technician verification lock (`humanVerified = true`) |
+| `POST` | `/api/v1/cases/{caseId}/assessments` | Tech / Admin | Execute Easy Rules 4.1.0 deterministic evaluation |
+| `POST` | `/api/v1/cases/{caseId}/recall-checks` | Tech / Admin | Screen BIS & OEM safety campaign corpus |
+| `GET` | `/api/v1/cases/{caseId}/report` | Tech / Admin | Stream A4 Case Evidence Packet PDF (`application/pdf`) |
+| `GET` | `/api/v1/admin/kpis` | `ADMIN` only | Organization KPIs & defect metrics (`403` for Tech) |
+| `PUT` | `/api/v1/admin/cases/{caseId}/override` | `ADMIN` only | Reassign technician / override status with audit trail |
+| `GET/POST/DEL` | `/api/v1/admin/rules` | `ADMIN` only | Manage human-approved OEM warranty policy clauses |
+| `GET/POST/DEL` | `/api/v1/admin/recalls` | `ADMIN` only | Publish or archive BIS / OEM safety bulletins |
+| `GET` | `/api/v1/admin/audit` | `ADMIN` only | Immutable organization governance & action log |
+
+---
+
+## Seeded Verification Scenarios
+
+| Docket # | Appliance Model | Fault Component | Deterministic Outcome | Safety Recall Outcome |
+| :--- | :--- | :--- | :--- | :--- |
+| `WF-2026-8841` | Samsung `WA65T4262BW` (3 yrs) | `motor` | `SUPPORTED_BY_EVIDENCE` (10-yr parts covered, labor billable) | `EXACT_IDENTIFIER_MATCH` (`REC-IN-2024-SAM-0881`) |
+| `WF-2026-8842` | LG `FHM1207ZDL` (11 yrs) | `motor` | `NOT_SUPPORTED_BY_KNOWN_RULE` (Exceeds 120-mo limit) | `NO_MATCH_IN_CHECKED_SOURCES` |
+| `WF-2026-8843` | Whirlpool `WH-ROYAL-75` (16 mos) | `drain_pump` | `SUPPORTED_BY_EVIDENCE` (24-mo parts & labor covered) | `EXACT_IDENTIFIER_MATCH` (`REC-IN-2025-WHP-0314`) |
+
+---
+
+## Repository Structure
+
+```text
+WarraFix/
+├── .github/workflows/ci.yml        # GitHub Actions CI (Java 21, React TS, Python checks)
+├── docker-compose.yml              # Full stack orchestration (Mongo 8.0, Backend, AI, Frontend)
+├── .env.example                    # Environment template (ports 8081 / 8000 / 5173)
+├── LICENSE                         # Apache License 2.0
 ├── docs/
-│   ├── decisions.md            # Architecture Decision Records (ADRs)
-│   └── validation-log.md       # Technician field interviews & validation
-├── infra/
-│   └── mongo/init/
-│       ├── 01_indexes.js       # Vector (384-dim) & BM25 index setup
-│       └── 02_seed_data.js     # Human-approved rules & recall fixtures
-├── backend/                    # Java 21 + Spring Boot 3.4.x Modular Monolith
+│   ├── decisions.md                # Architecture Decision Records (ADRs)
+│   └── validation-log.md           # Field technician interviews & Phase 0 validation
+├── infra/mongo/init/
+│   ├── 01_indexes.js               # 384-dim Vector, BM25 & compound collection indexes
+│   └── 02_seed_data.js             # Synchronized rules, recall bulletins & demo cases
+├── backend/                        # Java 21 + Spring Boot 3.4.3 Modular Monolith
 │   ├── pom.xml
 │   ├── Dockerfile
-│   └── src/main/java/com/warrafix/
-│       ├── cases/              # Case lifecycle & device identity
-│       ├── evidence/           # SHA-256 evidence chain & fact verification
-│       ├── rules/              # Easy Rules 4.1.0 engine & 5 result states
-│       ├── recalls/            # Multi-tier recall screener & disclaimers
-│       ├── reports/            # OpenPDF Case Evidence Packet generator
-│       └── audit/              # Cryptographic event trail
-├── ai-service/                 # Python 3.12 + FastAPI
+│   └── src/
+│       ├── main/java/com/warrafix/ # admin, audit, cases, config, evidence, recalls, reports, rules
+│       └── test/java/com/warrafix/ # Deterministic rules, recall screening & RBAC MockMvc tests
+├── ai-service/                     # Python 3.12 + FastAPI OCR, Embeddings & Hybrid Search
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── app/
-│       ├── api/                # Health, OCR, Embeddings (384-dim), Retrieve
-│       ├── retrieval/          # MongoDB $rankFusion hybrid search
-│       └── ingestion/          # PDF policy chunker & vectorizer
-└── frontend/                   # React + TypeScript + Dexie PWA
+└── frontend/                       # React 18 + TypeScript + Dexie Offline-First PWA
     ├── package.json
-    ├── vite.config.ts
+    ├── Dockerfile
     └── src/
-        ├── lib/db.ts           # Dexie IndexedDB offline store
-        ├── components/         # UnknownPanel, CaseDetail, NewCase, etc.
-        └── api/client.ts       # Resilient network + offline sync client
+        ├── api/client.ts           # Network client with full IndexedDB offline parity
+        ├── lib/                    # TypeScript contracts & Dexie database schema
+        └── components/             # Dual Portals, Topology HUD, Radar Chart, Decrypter, Seal, Scripts
 ```
 
 ---
 
-## 📄 Case Evidence Packet Sample
+## License
 
-The packet is generated deterministically by `ReportService.java` using OpenPDF and includes:
-1. **Header & Legal Watermark**: Case ID, Org ID, Technician & Customer details, Mandatory Non-Adjudication Disclaimer.
-2. **Product Identity**: Verified Brand, Rating Plate Model, Resolved Model, Serial Number, Failure Subsystem.
-3. **Cryptographic Evidence Chain**: Attached photo/bill file names and SHA-256 checksums.
-4. **Deterministic Coverage Assessment**: Applied rules, clause citations, duration limits, and result state.
-5. **The Unknown Panel**: What is verified, what is missing, and what remains to be confirmed.
-6. **Safety & Recall Screening**: Identified bulletins, recommended corrective actions, sources searched, and disclaimer.
-7. **Sign-off Block**: For technician and customer acknowledgment.
+Licensed under the [Apache License 2.0](LICENSE).
 
 ---
 
-## 📜 License
-Apache License 2.0. Built for the independent technician community of India.
+<div align="center">
+
+### WarraFix
+
+Maintained by **[Praveen Sehrawat](https://github.com/praveensehrawat)**
+
+[![GitHub](https://img.shields.io/badge/GitHub-praveensehrawat-181717?style=for-the-badge&logo=github)](https://github.com/praveensehrawat)
+[![WarraFix](https://img.shields.io/badge/Project-WarraFix-2563EB?style=for-the-badge)](https://github.com/praveensehrawat/WarraFix)
+
+</div>

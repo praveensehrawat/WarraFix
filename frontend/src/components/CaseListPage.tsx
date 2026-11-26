@@ -1,4 +1,22 @@
 import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Briefcase,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  FileText,
+  MapPin,
+  Phone,
+  Plus,
+  RotateCcw,
+  ScanLine,
+  Search,
+  ShieldCheck,
+  User,
+  Wrench,
+  Zap
+} from 'lucide-react';
 import { CaseDocument } from '../lib/types';
 
 interface CaseListPageProps {
@@ -18,55 +36,58 @@ export const CaseListPage: React.FC<CaseListPageProps> = ({
   const [filterBrand, setFilterBrand] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
 
-  const filteredCases = cases.filter(c => {
-    const term = search.toLowerCase();
+  const filteredCases = cases.filter((c) => {
+    const term = search.trim().toLowerCase();
     const model = (c.device?.modelNormalized || c.device?.modelRaw || '').toLowerCase();
     const customer = (c.customerName || '').toLowerCase();
     const brand = (c.device?.brand || '').toLowerCase();
     const caseNum = (c.caseNumber || c.id || '').toLowerCase();
     const location = (c.serviceLocation || '').toLowerCase();
 
-    const matchesSearch = model.includes(term) || customer.includes(term) || brand.includes(term) || caseNum.includes(term) || location.includes(term);
-    const matchesBrand = filterBrand === 'ALL' || (c.device?.brand && c.device.brand.toUpperCase() === filterBrand.toUpperCase());
+    const matchesSearch =
+      !term ||
+      model.includes(term) ||
+      customer.includes(term) ||
+      brand.includes(term) ||
+      caseNum.includes(term) ||
+      location.includes(term);
+    const matchesBrand =
+      filterBrand === 'ALL' || (c.device?.brand && c.device.brand.toUpperCase() === filterBrand.toUpperCase());
     const matchesStatus = filterStatus === 'ALL' || c.status === filterStatus;
 
     return matchesSearch && matchesBrand && matchesStatus;
   });
 
-  // Calculate live stats
   const totalCount = cases.length;
-  const waitingEvidenceCount = cases.filter(c => c.status === 'WAITING_EVIDENCE' || c.status === 'OPEN').length;
-  const assessedCount = cases.filter(c => c.status === 'ASSESSED' || c.status === 'OVERRIDDEN').length;
-  const highRiskCount = cases.filter(c => (c.device?.brand || '').toLowerCase() === 'samsung').length;
+  const waitingEvidenceCount = cases.filter((c) => c.status === 'WAITING_EVIDENCE' || c.status === 'OPEN').length;
+  const assessedCount = cases.filter((c) => c.status === 'ASSESSED' || c.status === 'OVERRIDDEN').length;
+  const advisoryCount = cases.filter((c) => {
+    const b = (c.device?.brand || '').toLowerCase();
+    return b === 'samsung' || b === 'whirlpool';
+  }).length;
+
+  const hasActiveFilters = search !== '' || filterBrand !== 'ALL' || filterStatus !== 'ALL';
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'ASSESSED':
         return (
           <span className="badge badge-success">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
+            <CheckCircle2 size={12} strokeWidth={2.5} />
             Assessed
           </span>
         );
       case 'OVERRIDDEN':
         return (
           <span className="badge badge-purple">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-            </svg>
+            <Zap size={12} strokeWidth={2.5} />
             Admin Overridden
           </span>
         );
       case 'WAITING_EVIDENCE':
         return (
           <span className="badge badge-warning">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
+            <ScanLine size={12} strokeWidth={2.5} />
             Pending OCR Evidence
           </span>
         );
@@ -75,10 +96,7 @@ export const CaseListPage: React.FC<CaseListPageProps> = ({
       default:
         return (
           <span className="badge badge-brand">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
+            <Clock size={12} strokeWidth={2.5} />
             In Progress
           </span>
         );
@@ -89,134 +107,230 @@ export const CaseListPage: React.FC<CaseListPageProps> = ({
     <div>
       {/* 4-Stat Metric Strip */}
       <div className="grid-stats-4">
-        <div className="stat-tile">
-          <div className="stat-tile-label">Total Assigned Cases</div>
+        <div
+          className="stat-tile card-interactive"
+          onClick={() => {
+            setFilterBrand('ALL');
+            setFilterStatus('ALL');
+          }}
+          title="Show all cases"
+        >
+          <div className="stat-tile-top">
+            <span className="stat-tile-label">Assigned Cases</span>
+            <div className="icon-box icon-box-sm icon-box-brand">
+              <Briefcase size={15} />
+            </div>
+          </div>
           <div className="stat-tile-value">{totalCount}</div>
-          <div className="stat-tile-subtext">Active repair dossiers in territory</div>
+          <div className="stat-tile-subtext">Active repair dossiers in scope</div>
         </div>
 
-        <div className="stat-tile" style={{ borderLeft: '3px solid #f59e0b' }}>
-          <div className="stat-tile-label" style={{ color: '#d97706' }}>Pending Rating Plate OCR</div>
-          <div className="stat-tile-value" style={{ color: '#d97706' }}>{waitingEvidenceCount}</div>
-          <div className="stat-tile-subtext">Require rating plate photo or invoice check</div>
+        <div
+          className="stat-tile card-interactive"
+          style={{ borderLeft: '3px solid #f59e0b' }}
+          onClick={() => setFilterStatus(filterStatus === 'WAITING_EVIDENCE' ? 'ALL' : 'WAITING_EVIDENCE')}
+          title="Filter pending evidence cases"
+        >
+          <div className="stat-tile-top">
+            <span className="stat-tile-label" style={{ color: '#b45309' }}>
+              Pending Plate OCR
+            </span>
+            <div className="icon-box icon-box-sm icon-box-warning">
+              <ScanLine size={15} />
+            </div>
+          </div>
+          <div className="stat-tile-value" style={{ color: '#b45309' }}>
+            {waitingEvidenceCount}
+          </div>
+          <div className="stat-tile-subtext">Awaiting nameplate or invoice capture</div>
         </div>
 
-        <div className="stat-tile" style={{ borderLeft: '3px solid #16a34a' }}>
-          <div className="stat-tile-label" style={{ color: '#16a34a' }}>Assessed & Deterministic</div>
-          <div className="stat-tile-value" style={{ color: '#16a34a' }}>{assessedCount}</div>
-          <div className="stat-tile-subtext">Backed by verified policy clauses</div>
+        <div
+          className="stat-tile card-interactive"
+          style={{ borderLeft: '3px solid #16a34a' }}
+          onClick={() => setFilterStatus(filterStatus === 'ASSESSED' ? 'ALL' : 'ASSESSED')}
+          title="Filter assessed cases"
+        >
+          <div className="stat-tile-top">
+            <span className="stat-tile-label" style={{ color: '#15803d' }}>
+              Assessed &amp; Grounded
+            </span>
+            <div className="icon-box icon-box-sm icon-box-success">
+              <ShieldCheck size={15} />
+            </div>
+          </div>
+          <div className="stat-tile-value" style={{ color: '#15803d' }}>
+            {assessedCount}
+          </div>
+          <div className="stat-tile-subtext">Bound to verified policy clauses</div>
         </div>
 
-        <div className="stat-tile" style={{ borderLeft: '3px solid #ef4444' }}>
-          <div className="stat-tile-label" style={{ color: '#dc2626' }}>Safety Notice Watch</div>
-          <div className="stat-tile-value" style={{ color: '#dc2626' }}>{highRiskCount}</div>
-          <div className="stat-tile-subtext">Active BIS or OEM advisory bulletins</div>
+        <div className="stat-tile" style={{ borderLeft: '3px solid #dc2626' }}>
+          <div className="stat-tile-top">
+            <span className="stat-tile-label" style={{ color: '#dc2626' }}>
+              Safety Bulletin Watch
+            </span>
+            <div className="icon-box icon-box-sm icon-box-danger">
+              <AlertTriangle size={15} />
+            </div>
+          </div>
+          <div className="stat-tile-value" style={{ color: '#dc2626' }}>
+            {advisoryCount}
+          </div>
+          <div className="stat-tile-subtext">Units with active BIS / OEM advisories</div>
         </div>
       </div>
 
-      {/* Action Header & Search Bar */}
-      <div className="card" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+      {/* Workspace Header & Filter Toolbar */}
+      <div className="card" style={{ padding: '1.25rem', marginBottom: '1.15rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.85rem',
+            marginBottom: '1rem'
+          }}
+        >
           <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', margin: 0 }}>
-              Doorstep Repair & Warranty Cases
-            </h2>
-            <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0.25rem 0 0 0' }}>
-              On-site appliance identity capture, deterministic coverage rules, and auditable Case Evidence Packets.
+            <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em', margin: 0 }}>
+              Doorstep Repair &amp; Warranty Dossiers
+            </h1>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0.2rem 0 0 0' }}>
+              On-site rating plate verification, deterministic EasyRules assessment &amp; sealed customer evidence packets.
             </p>
           </div>
 
-          <button onClick={onNewCase} className="btn btn-primary" style={{ padding: '0.55rem 1.2rem' }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
+          <button type="button" onClick={onNewCase} className="btn btn-primary">
+            <Plus size={16} strokeWidth={2.6} />
             Create Doorstep Case
           </button>
         </div>
 
-        {/* Filter Toolbar */}
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Search box with SVG icon */}
-          <div style={{ position: 'relative', flex: 1, minWidth: '260px' }}>
-            <div style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <circle cx="11" cy="11" r="8"/>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-            </div>
+        {/* Filter Bar */}
+        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 260px' }}>
+            <Search
+              size={16}
+              style={{
+                position: 'absolute',
+                left: '0.8rem',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--text-light)'
+              }}
+            />
             <input
               type="text"
               className="form-input"
-              placeholder="Search by Model (e.g. WA65T4262BW), Customer, Case #, or Locality..."
+              placeholder="Search Model (e.g. WA65T4262BW), Customer, Case #, or Locality..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ paddingLeft: '2.25rem' }}
+              style={{ paddingLeft: '2.35rem' }}
             />
           </div>
 
-          {/* Brand Filter */}
           <select
             className="form-select"
             value={filterBrand}
             onChange={(e) => setFilterBrand(e.target.value)}
-            style={{ width: 'auto', minWidth: '130px' }}
+            style={{ width: 'auto', minWidth: '140px', flex: '0 1 auto' }}
+            aria-label="Filter by appliance brand"
           >
             <option value="ALL">All Brands</option>
             <option value="SAMSUNG">Samsung</option>
             <option value="LG">LG</option>
             <option value="WHIRLPOOL">Whirlpool</option>
             <option value="IFB">IFB</option>
+            <option value="BOSCH">Bosch</option>
+            <option value="GODREJ">Godrej</option>
           </select>
 
-          {/* Status Filter */}
           <select
             className="form-select"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            style={{ width: 'auto', minWidth: '150px' }}
+            style={{ width: 'auto', minWidth: '165px', flex: '0 1 auto' }}
+            aria-label="Filter by case status"
           >
             <option value="ALL">All Statuses</option>
-            <option value="OPEN">Open Investigation</option>
-            <option value="WAITING_EVIDENCE">Pending OCR</option>
+            <option value="OPEN">In Progress / Open</option>
+            <option value="WAITING_EVIDENCE">Pending OCR Evidence</option>
             <option value="ASSESSED">Assessed</option>
             <option value="OVERRIDDEN">Admin Overridden</option>
             <option value="CLOSED">Closed</option>
           </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setFilterBrand('ALL');
+                setFilterStatus('ALL');
+              }}
+              className="btn btn-secondary btn-sm"
+            >
+              <RotateCcw size={13} />
+              Reset
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Case Dossiers Stream */}
+      {/* Cases Stream */}
       {isLoading ? (
-        <div className="card" style={{ padding: '3rem', textAlign: 'center', color: '#64748b' }}>
-          <div style={{ display: 'inline-block', width: '32px', height: '32px', border: '3px solid #cbd5e1', borderTopColor: '#2563eb', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-          <div style={{ marginTop: '0.75rem', fontWeight: 600 }}>Syncing cases with Atlas Local repository...</div>
+        <div className="card" style={{ padding: '3.25rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div
+            style={{
+              display: 'inline-block',
+              width: 34,
+              height: 34,
+              border: '3px solid #cbd5e1',
+              borderTopColor: 'var(--primary)',
+              borderRadius: '50%',
+              animation: 'spin 0.85s linear infinite'
+            }}
+          />
+          <div style={{ marginTop: '0.8rem', fontWeight: 600, fontSize: '0.9rem' }}>
+            Syncing repair dossiers with WarraFix vault...
+          </div>
         </div>
       ) : filteredCases.length === 0 ? (
-        <div className="card" style={{ padding: '3.5rem 1.5rem', textAlign: 'center' }}>
-          <div style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '50%',
-            background: '#eff6ff',
-            color: '#2563eb',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 1rem auto'
-          }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-            </svg>
+        <div className="card" style={{ padding: '3.25rem 1.5rem', textAlign: 'center' }}>
+          <div
+            className="icon-box icon-box-brand"
+            style={{ width: 54, height: 54, borderRadius: '50%', margin: '0 auto 1rem auto' }}
+          >
+            <FileText size={25} />
           </div>
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#1e293b' }}>No Matching Repair Cases</h3>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', maxWidth: '380px', margin: '0.35rem auto 1.25rem auto' }}>
-            No doorstep repair cases matched your active search query or brand filter.
+          <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+            No Matching Repair Cases
+          </h3>
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', maxWidth: 400, margin: '0.35rem auto 1.25rem auto' }}>
+            No doorstep repair dossiers matched your search query or active filters.
           </p>
-          <button onClick={onNewCase} className="btn btn-primary">
-            + Create New Case
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setFilterBrand('ALL');
+                  setFilterStatus('ALL');
+                }}
+                className="btn btn-secondary"
+              >
+                <RotateCcw size={15} />
+                Clear Filters
+              </button>
+            )}
+            <button type="button" onClick={onNewCase} className="btn btn-primary">
+              <Plus size={15} />
+              Create New Case
+            </button>
+          </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -228,98 +342,105 @@ export const CaseListPage: React.FC<CaseListPageProps> = ({
             return (
               <div
                 key={c.id}
-                className="card"
+                className="card card-interactive"
                 onClick={() => onSelectCase(c.id)}
                 style={{
-                  padding: '1.15rem 1.25rem',
-                  cursor: 'pointer',
+                  padding: '1.1rem 1.25rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   gap: '1rem',
                   borderLeft: `4px solid ${
-                    c.status === 'ASSESSED' ? '#16a34a' :
-                    c.status === 'OVERRIDDEN' ? '#9333ea' :
-                    c.status === 'WAITING_EVIDENCE' ? '#f59e0b' : '#3b82f6'
+                    c.status === 'ASSESSED'
+                      ? '#16a34a'
+                      : c.status === 'OVERRIDDEN'
+                        ? '#7c3aed'
+                        : c.status === 'WAITING_EVIDENCE'
+                          ? '#f59e0b'
+                          : '#2563eb'
                   }`
                 }}
               >
-                {/* Left: Case Identity & Hardware */}
-                <div style={{ flex: 1, minWidth: '260px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
-                    <span className="mono" style={{ fontWeight: 800, fontSize: '0.92rem', color: '#1e3a8a' }}>
+                {/* Left Identity Column */}
+                <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.38rem', flexWrap: 'wrap' }}>
+                    <span className="mono" style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1e3a8a' }}>
                       {c.caseNumber || c.id}
                     </span>
                     {getStatusBadge(c.status)}
-                    <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="10"/>
-                        <polyline points="12 6 12 12 16 14"/>
-                      </svg>
-                      {c.openedAt ? new Date(c.openedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Today'}
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                      <Clock size={12} />
+                      {c.openedAt
+                        ? new Date(c.openedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                        : 'Today'}
                     </span>
                   </div>
 
-                  <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span>{brand} {model}</span>
+                  <div style={{ fontWeight: 800, fontSize: '1.08rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                    <span>
+                      {brand} {model}
+                    </span>
                     {fault && (
-                      <span className="badge badge-warning" style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem' }}>
-                        Fault: {fault}
+                      <span className="badge badge-warning" style={{ fontSize: '0.66rem' }}>
+                        Fault: {fault.replace(/_/g, ' ')}
                       </span>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '0.8rem', color: '#475569', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                        <circle cx="12" cy="7" r="4"/>
-                      </svg>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.4rem', flexWrap: 'wrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}>
+                      <User size={13} style={{ color: 'var(--text-muted)' }} />
                       <strong>{c.customerName || 'Customer'}</strong>
                     </span>
 
                     {c.customerPhone && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: '#2563eb' }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-                        </svg>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: 'var(--primary)' }}>
+                        <Phone size={13} />
                         {c.customerPhone}
                       </span>
                     )}
 
                     {c.serviceLocation && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: '#64748b' }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-                          <circle cx="12" cy="10" r="3"/>
-                        </svg>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: 'var(--text-muted)' }}>
+                        <MapPin size={13} />
                         {c.serviceLocation}
                       </span>
                     )}
 
                     {c.technicianName && (
-                      <span style={{ fontSize: '0.72rem', background: '#f1f5f9', padding: '0.1rem 0.4rem', borderRadius: '0.25rem', color: '#334155' }}>
-                        Tech: {c.technicianName}
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.28rem',
+                          fontSize: '0.73rem',
+                          fontWeight: 600,
+                          background: '#f1f5f9',
+                          padding: '0.15rem 0.5rem',
+                          borderRadius: '0.35rem',
+                          color: 'var(--text-secondary)'
+                        }}
+                      >
+                        <Wrench size={11} />
+                        {c.technicianName}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Right: Action Button */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                {/* Right Action Button */}
+                <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                   <button
-                    className="btn btn-secondary"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectCase(c.id);
                     }}
-                    style={{ fontSize: '0.8rem', padding: '0.45rem 0.9rem', gap: '0.35rem' }}
                   >
                     Open Workspace
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="9 18 15 12 9 6"/>
-                    </svg>
+                    <ChevronRight size={15} />
                   </button>
                 </div>
               </div>

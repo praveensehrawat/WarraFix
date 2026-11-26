@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  Info,
+  Languages,
+  MessageCircle,
+  Square,
+  Volume2,
+  X
+} from 'lucide-react';
 import { AssessmentDocument, CaseDocument } from '../lib/types';
 
 interface VernacularScriptModalProps {
   caseDoc: CaseDocument;
   assessment: AssessmentDocument;
   onClose: () => void;
+  onCopied?: () => void;
 }
 
-type SupportedLanguage = 'en' | 'hi' | 'kn' | 'ta' | 'te';
+type SupportedLanguage = 'hi' | 'kn' | 'ta' | 'te' | 'en';
 
 interface ScriptContent {
   title: string;
@@ -25,63 +39,88 @@ interface ScriptContent {
 export const VernacularScriptModal: React.FC<VernacularScriptModalProps> = ({
   caseDoc,
   assessment,
-  onClose
+  onClose,
+  onCopied
 }) => {
   const [selectedLang, setSelectedLang] = useState<SupportedLanguage>('hi');
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [onClose]);
 
   const brand = caseDoc.device?.brand || 'Samsung';
   const model = caseDoc.device?.modelNormalized || caseDoc.device?.modelRaw || 'WA65T4262BW';
-  const component = caseDoc.device?.failureComponent || 'motor';
-  const isCovered = assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE';
+  const component = (caseDoc.device?.failureComponent || 'motor').replace(/_/g, ' ');
+  const isCovered = assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE' || assessment.resultStatus === 'POTENTIAL_COVERAGE';
+  const termMonths = assessment.assessmentItems?.[0]?.durationMonths || 120;
+  const termYears = Math.max(1, Math.round(termMonths / 12));
+  const clause = assessment.assessmentItems?.[0]?.clauseRef || 'Official OEM Clause';
 
   const scripts: Record<SupportedLanguage, ScriptContent> = {
     en: {
       title: 'English (Standard Doorstep Briefing)',
-      salutation: `Hello ${caseDoc.customerName || 'Sir/Madam'}, I have inspected your ${brand} appliance (Model: ${model}).`,
-      coverageHeading: isCovered ? 'OEM Parts Coverage Confirmed' : 'Out-of-Warranty / Review Required',
+      salutation: `Hello ${caseDoc.customerName || 'Sir/Madam'}, I have completed the technical inspection of your ${brand} appliance (Model: ${model}).`,
+      coverageHeading: isCovered ? 'OEM Parts Coverage Supported' : 'Warranty Term Expired / Review Required',
       coverageBody: isCovered
-        ? `According to official ${brand} warranty policy (Clause 3.1.b), your ${component} qualifies for free manufacturer replacement under the 10-Year Digital Inverter Special Warranty.`
-        : `Based on verified date and policy rules, the comprehensive warranty term has expired. Standard OEM repair rates apply.`,
-      labourHeading: 'Labour & Visiting Charges',
+        ? `Under official ${brand} policy (${clause}), your ${component} falls within the ${termYears}-year OEM parts coverage term (${termMonths} months). Eligible spare parts are covered.`
+        : `Based on documented purchase chronology and ${clause}, the ${termYears}-year term has elapsed. Standard OEM repair rates apply.`,
+      labourHeading: 'Technician Visiting & Labour Fee',
       labourBody: isCovered
-        ? `Please note: The physical replacement ${component} is free from ${brand}. However, technician on-site labour, diagnostic service fee (₹499), and local transport remain billable under standard service terms.`
-        : `All required replacement parts and technical service fees are billable as per our standardized repair estimate.`,
-      nextSteps: 'Would you like me to issue the official Case Evidence Packet and proceed with ordering the OEM replacement unit?',
-      legalNotice: 'WarraFix is an independent reconciliation workspace. We cite official clauses directly without manufacturer bias.',
-      speechText: `Hello ${caseDoc.customerName || 'Customer'}. I have checked your ${brand} ${model}. Under official policy, your ${component} is covered under the ten year warranty for free parts. Visiting and labour charges will apply. Should we proceed?`,
+        ? `Replacement part cost covered by ${brand} subject to OEM desk sign-off. Standard technician inspection, uninstall/reinstall labour, and local transport remain billable.`
+        : `Both OEM replacement components and technician on-site labour charges are billable per standard estimate.`,
+      nextSteps: 'Shall I share the official PDF Case Evidence Packet and proceed with the service estimate?',
+      legalNotice: 'WarraFix cites manufacturer clauses verbatim for transparent doorstep service without bias.',
+      speechText: isCovered
+        ? `Hello ${caseDoc.customerName || 'Customer'}. I inspected your ${brand} ${model}. Under official policy, your ${component} is within the ${termYears} year parts warranty. Standard visiting and labour charges apply. Should we proceed?`
+        : `Hello ${caseDoc.customerName || 'Customer'}. I inspected your ${brand} ${model}. Based on purchase records, the ${termYears} year coverage term for ${component} has ended. Standard parts and labour charges will apply. Should we proceed?`,
       langCode: 'en-IN'
     },
     hi: {
       title: 'हिंदी (Hindi Vernacular Script)',
-      salutation: `नमस्ते ${caseDoc.customerName || 'जी'}, मैंने आपकी ${brand} वाशिंग मशीन (मॉडल: ${model}) की तकनीकी जांच पूरी कर ली है।`,
-      coverageHeading: isCovered ? 'सैमसंग पार्ट्स वारंटी मान्य (मुफ्त पार्ट)' : 'वारंटी अवधि समाप्त',
+      salutation: `नमस्ते ${caseDoc.customerName || 'जी'}, मैंने आपकी ${brand} मशीन (मॉडल: ${model}) की तकनीकी जांच पूरी कर ली है।`,
+      coverageHeading: isCovered ? 'कंपनी पार्ट्स वारंटी मान्य (फ्री स्पेयर पार्ट)' : 'वारंटी अवधि समाप्त',
       coverageBody: isCovered
-        ? `${brand} की आधिकारिक नीति (क्लॉज 3.1.बी) के तहत, आपका ${component} 10-वर्षीय डिजिटल इन्वर्टर वारंटी में शामिल है। इसका नया पार्ट कंपनी से मुफ्त में मिलेगा।`
-        : `खरीद की तारीख के अनुसार मानक वारंटी अवधि समाप्त हो चुकी है। नियमानुसार रिपेयरिंग शुल्क लागू होगा।`,
+        ? `${brand} की आधिकारिक नीति (${clause}) के तहत आपका ${component} ${termYears}-वर्षीय वारंटी में शामिल है। मुख्य पार्ट कंपनी से बिना पार्ट शुल्क के बदलवाया जा सकता है।`
+        : `खरीद की तारीख और आधिकारिक नियम के अनुसार ${component} की मानक वारंटी अवधि समाप्त हो चुकी है। नियमानुसार रिपेयर शुल्क लागू होगा।`,
       labourHeading: 'लेबर एवं सर्विस शुल्क विवरण',
       labourBody: isCovered
-        ? `कृपया ध्यान दें: मुख्य पार्ट (${component}) कंपनी की तरफ से फ्री रहेगा। लेकिन हमारे तकनीशियन का ऑन-साइट लेबर, सर्विस और डायग्नोस्टिक शुल्क लागू रहेगा।`
+        ? `कृपया ध्यान दें: मुख्य पार्ट (${component}) कंपनी नीति के अनुसार कवर्ड है, परंतु तकनीशियन का ऑन-साइट लेबर, डायग्नोस्टिक और विजिटिंग शुल्क लागू रहेगा।`
         : `पार्ट्स और लेबर का कुल अनुमानित खर्च हमारे आधिकारिक एस्टीमेट के अनुसार रहेगा।`,
-      nextSteps: 'क्या आप आधिकारिक केस एविडेंस पैकेट (पीडीएफ) प्राप्त करके ओरिजिनल पार्ट ऑर्डर करने की अनुमति देते हैं?',
+      nextSteps: 'क्या मैं आपको आधिकारिक केस एविडेंस पैकेट (PDF) भेजकर आगे की प्रक्रिया शुरू करूं?',
       legalNotice: 'वारफिक्स (WarraFix) स्वतंत्र तकनीशियनों के लिए साक्ष्य-आधारित प्रणाली है जो आधिकारिक नियमों को स्पष्ट दर्शाती है।',
-      speechText: `नमस्ते ${caseDoc.customerName || 'जी'}। आपकी ${brand} मशीन का ${component} आधिकारिक दस साल की वारंटी में कवर्ड है। पार्ट कंपनी से मुफ्त मिलेगा, केवल लेबर और सर्विस चार्ज लगेगा। क्या हम आगे काम शुरू करें?`,
+      speechText: isCovered
+        ? `नमस्ते ${caseDoc.customerName || 'जी'}। आपकी ${brand} मशीन का ${component} आधिकारिक ${termYears} साल की वारंटी में कवर्ड है। केवल लेबर और सर्विस चार्ज लगेगा। क्या हम आगे काम शुरू करें?`
+        : `नमस्ते ${caseDoc.customerName || 'जी'}। आपकी ${brand} मशीन के ${component} की मानक वारंटी अवधि समाप्त हो चुकी है। पार्ट और लेबर दोनों शुल्क लागू होंगे। क्या हम काम शुरू करें?`,
       langCode: 'hi-IN'
     },
     kn: {
       title: 'ಕನ್ನಡ (Kannada Karnataka Script)',
-      salutation: `ನಮಸ್ಕಾರ ${caseDoc.customerName || 'ಅವರೇ'}, ನಿಮ್ಮ ${brand} ಯಂತ್ರದ (ಮಾದರಿ: ${model}) ಪರಿಶೀಲನೆ ಮಾಡಲಾಗಿದೆ.`,
-      coverageHeading: isCovered ? 'ಕಂಪನಿ ಬಿಡಿಭಾಗ ವಾರಂಟಿ ಅನ್ವಯಿಸುತ್ತದೆ (ಉಚಿತ ಪಾರ್ಟ್)' : 'ವಾರಂಟಿ ಅವಧಿ ಮುಗಿದಿದೆ',
+      salutation: `ನಮಸ್ಕಾರ ${caseDoc.customerName || 'ಅವರೇ'}, ನಿಮ್ಮ ${brand} ಯಂತ್ರದ (ಮಾದರಿ: ${model}) ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಂಡಿದೆ.`,
+      coverageHeading: isCovered ? 'ಕಂಪನಿ ಬಿಡಿಭಾಗ ವಾರಂಟಿ ಅನ್ವಯಿಸುತ್ತದೆ' : 'ವಾರಂಟಿ ಅವಧಿ ಮುಗಿದಿದೆ',
       coverageBody: isCovered
-        ? `${brand} ಅಧಿಕೃತ ನೀತಿಯಂತೆ (ಕ್ಲಾಸ್ 3.1.ಬಿ), ನಿಮ್ಮ ${component} 10 ವರ್ಷಗಳ ಡಿಜಿಟಲ್ ಇನ್ವರ್ಟರ್ ವಾರಂಟಿಯಲ್ಲಿ ಒಳಗೊಂಡಿದೆ. ಹೊಸ ಬಿಡಿಭಾಗ ಉಚಿತವಾಗಿ ದೊರೆಯುತ್ತದೆ.`
-        : `ಖರೀದಿ ದಿನಾಂಕದ ಪ್ರಕಾರ ಸಾಮಾನ್ಯ ವಾರಂಟಿ ಅವಧಿ ಮುಗಿದಿದೆ.`,
+        ? `${brand} ಅಧಿಕೃತ ನೀತಿಯಂತೆ (${clause}), ನಿಮ್ಮ ${component} ${termYears} ವರ್ಷಗಳ ವಾರಂಟಿಯಲ್ಲಿ ಒಳಗೊಂಡಿದೆ.`
+        : `ಖರೀದಿ ದಿನಾಂಕದ ಪ್ರಕಾರ ಸಾಮಾನ್ಯ ವಾರಂಟಿ ಅವಧಿ ಮುಗಿದಿದೆ. ಪ್ರಮಾಣಿತ ಸೇವಾ ದರಗಳು ಅನ್ವಯಿಸುತ್ತವೆ.`,
       labourHeading: 'ಸೇವಾ ಶುಲ್ಕ ಮತ್ತು ಲೇಬರ್',
       labourBody: isCovered
-        ? `ಗಮನಿಸಿ: ಮುಖ್ಯ ಬಿಡಿಭಾಗ ಉಚಿತವಾಗಿದೆ, ಆದರೆ ಸ್ಥಳದಲ್ಲೇ ರಿಪೇರಿ ಮಾಡುವ ತಂತ್ರಜ್ಞರ ಲೇಬರ್ ಮತ್ತು ಸರ್ವಿಸ್ ಚಾರ್ಜ್ ಅನ್ವಯಿಸುತ್ತದೆ.`
+        ? `ಗಮನಿಸಿ: ಮುಖ್ಯ ಬಿಡಿಭಾಗ ಕಂಪನಿ ನಿಯಮದಡಿ ಬರುತ್ತದೆ, ಆದರೆ ಸ್ಥಳದಲ್ಲೇ ತಂತ್ರಜ್ಞರ ಲೇಬರ್ ಮತ್ತು ಸರ್ವಿಸ್ ಚಾರ್ಜ್ ಅನ್ವಯಿಸುತ್ತದೆ.`
         : `ಎಲ್ಲಾ ಬಿಡಿಭಾಗಗಳು ಮತ್ತು ಲೇಬರ್ ವೆಚ್ಚಗಳು ಅಂದಾಜು ಪಟ್ಟಿಯಂತೆ ಇರುತ್ತವೆ.`,
-      nextSteps: 'ನಾವು ಅಧಿಕೃತ ವರದಿ ಸಿದ್ಧಪಡಿಸಿ ಮೂಲ ಬಿಡಿಭಾಗವನ್ನು ತರಿಸಲು ಮುಂದುವರಿಯಬಹುದೇ?',
+      nextSteps: 'ನಾವು ಅಧಿಕೃತ ವರದಿ ಸಿದ್ಧಪಡಿಸಿ ಮುಂದುವರಿಯಬಹುದೇ?',
       legalNotice: 'ವಾರಾಫಿಕ್ಸ್ (WarraFix) ಅಧಿಕೃತ ಮೂಲಗಳ ಆಧಾರದ ಮೇಲೆ ನಿಖರ ಮಾಹಿತಿ ನೀಡುವ ಸ್ವತಂತ್ರ ವ್ಯವಸ್ಥೆಯಾಗಿದೆ.',
-      speechText: `ನಮಸ್ಕಾರ. ನಿಮ್ಮ ${brand} ಉಪಕರಣದ ${component} ಹತ್ತು ವರ್ಷಗಳ ಉಚಿತ ವಾರಂಟಿಯಲ್ಲಿದೆ. ಪಾರ್ಟ್ ಉಚಿತ, ಲೇಬರ್ ಚಾರ್ಜ್ ಅನ್ವಯಿಸುತ್ತದೆ. ಕೆಲಸ ಮುಂದುವರಿಸೋಣವೇ?`,
+      speechText: isCovered
+        ? `ನಮಸ್ಕಾರ. ನಿಮ್ಮ ${brand} ಉಪಕರಣದ ${component} ${termYears} ವರ್ಷಗಳ ವಾರಂಟಿಯಲ್ಲಿದೆ. ಲೇಬರ್ ಚಾರ್ಜ್ ಅನ್ವಯಿಸುತ್ತದೆ. ಕೆಲಸ ಮುಂದುವರಿಸೋಣವೇ?`
+        : `ನಮಸ್ಕಾರ. ನಿಮ್ಮ ${brand} ಉಪಕರಣದ ವಾರಂಟಿ ಅವಧಿ ಮುಗಿದಿದೆ. ಬಿಡಿಭಾಗ ಮತ್ತು ಲೇಬರ್ ಶುಲ್ಕ ಅನ್ವಯಿಸುತ್ತದೆ. ಕೆಲಸ ಮುಂದುವರಿಸೋಣವೇ?`,
       langCode: 'kn-IN'
     },
     ta: {
@@ -89,31 +128,35 @@ export const VernacularScriptModal: React.FC<VernacularScriptModalProps> = ({
       salutation: `வணக்கம் ${caseDoc.customerName || 'அவர்களே'}, உங்கள் ${brand} இயந்திரத்தை (மாடல்: ${model}) ஆய்வு செய்துள்ளேன்.`,
       coverageHeading: isCovered ? 'உற்பத்தியாளர் பாகங்கள் உத்தரவாதம் உள்ளது' : 'உத்தரவாதக் காலம் முடிந்தது',
       coverageBody: isCovered
-        ? `${brand} நிறுவனத்தின் அதிகாரப்பூர்வ விதிமுறைப்படி, உங்கள் ${component} 10 ஆண்டு உத்தரவாதத்தின் கீழ் இலவசமாக மாற்றப்பட தகுதியுடையது.`
+        ? `${brand} நிறுவனத்தின் அதிகாரப்பூர்வ விதிமுறைப்படி (${clause}), உங்கள் ${component} ${termYears} ஆண்டு உத்தரவாதத்தின் கீழ் தகுதியுடையது.`
         : `கொள்முதல் தேதியின்படி இலவச உத்தரவாதக் காலம் முடிந்துவிட்டது.`,
       labourHeading: 'பழுதுபார்ப்பு மற்றும் கூலி கட்டணம்',
       labourBody: isCovered
-        ? `குறிப்பு: உதிரிபாகம் நிறுவனத்திடம் இருந்து இலவசமாக வரும். ஆனால் கள ஆய்வு மற்றும் டெಕ್ನಿಷಿಯನ್ கூலி கட்டணம் பொருந்தும்.`
+        ? `குறிப்பு: உதிரிபாகம் நிறுவனத்திடம் இருந்து வரும். ஆனால் கள ஆய்வு மற்றும் டெக்னிಷியನ್ கூலி கட்டணம் பொருந்தும்.`
         : `பாகங்கள் மற்றும் கூலி கட்டணங்கள் நடைமுறையில் உள்ள கட்டண விகிதங்களின்படி இருக்கும்.`,
-      nextSteps: 'அதிகாரப்பூர்வ ஆதார அறிக்கையுடன் அசல் பாகத்தை ஆர்டர் செய்யலாமா?',
+      nextSteps: 'அதிகாரப்பூர்வ ஆதார அறிக்கையுடன் பணியைத் தொடங்கலாமா?',
       legalNotice: 'வாராஃபிக்ஸ் (WarraFix) என்பது அதிகாரப்பூர்வ ஆவணங்களை நேரடியாக ஒப்பிடும் நம்பகமான தளமாகும்.',
-      speechText: `வணக்கம். உங்கள் ${brand} ${component} பத்து வருட இலவச உத்தரவாதத்தில் உள்ளது. உதிரிபாகம் இலவசம், கூலி கட்டணம் மட்டும் பொருந்தும். பழுதுபார்க்கலாமா?`,
+      speechText: isCovered
+        ? `வணக்கம். உங்கள் ${brand} ${component} ${termYears} வருட உத்தரவாதத்தில் உள்ளது. கூலி கட்டணம் மட்டும் பொருந்தும். பழுதுபார்க்கலாமா?`
+        : `வணக்கம். உங்கள் ${brand} ${component} உத்தரவாதக் காலம் முடிந்துவிட்டது. பாகங்கள் மற்றும் கூலி கட்டணம் பொருந்தும். பழுதுபார்க்கலாமா?`,
       langCode: 'ta-IN'
     },
     te: {
       title: 'తెలుగు (Telugu Andhra / Telangana Script)',
       salutation: `నమస్కారం ${caseDoc.customerName || 'గారు'}, మీ ${brand} మెషిన్ (మోడల్: ${model}) సాంకేతిక తనిఖీ పూర్తయింది.`,
-      coverageHeading: isCovered ? 'కంపెనీ పార్ట్స్ వారంటీ వర్తిస్తుంది (ఉచిత స్పేర్ పార్ట్)' : 'వారంటీ గడువు ముగిసింది',
+      coverageHeading: isCovered ? 'కంపెనీ పార్ట్స్ వారంటీ వర్తిస్తుంది' : 'వారంటీ గడువు ముగిసింది',
       coverageBody: isCovered
-        ? `${brand} అధికారిక పాలసీ ప్రకారం, మీ ${component} 10 సంవత్సరాల డిజిటల్ ఇన్వర్టర్ వారంటీ పరిధిలో ఉచిత మార్పిడికి అర్హత కలిగి ఉంది.`
+        ? `${brand} అధికారిక పాలసీ (${clause}) ప్రకారం, మీ ${component} ${termYears} సంవత్సరాల వారంటీ పరిధిలో ఉంది.`
         : `కొనుగోలు తేదీ ఆధారంగా ప్రామాణిక వారంటీ గడువు ముగిసింది.`,
       labourHeading: 'సర్వీస్ & లేబర్ ఛార్జీలు',
       labourBody: isCovered
-        ? `గమనిక: ప్రధాన పార్ట్ కంపెనీ నుండి ఉచితం. అయితే టెక్నీషియన్ ఆన్-సైట్ లేబర్ మరియు సర్వీస్ ఛార్జీలు వర్తిస్తాయి.`
+        ? `గమనిక: ప్రధాన పార్ట్ కంపెనీ పాలసీలో కవర్ అవుతుంది. అయితే టెక్నీషియన్ ఆన్-సైట్ లేబర్ మరియు సర్వీస్ ఛార్జీలు వర్తిస్తాయి.`
         : `అన్ని స్పేర్ పార్ట్స్ మరియు లేబర్ ఖర్చులు ప్రామాణిక అంచనా ప్రకారం ఉంటాయి.`,
-      nextSteps: 'మేము అధికారిక నివేదికను రూపొందించి కంపెనీ పార్ట్‌ను ఆర్డర్ చేయమంటారా?',
+      nextSteps: 'మేము అధికారిక నివేదికను రూపొందించి పనిని ప్రారంభించమంటారా?',
       legalNotice: 'వారాఫిక్స్ (WarraFix) అనేది అధికారిక నియమాలను స్పష్టంగా వివరించే స్వతంత్ర వ్యవస్థ.',
-      speechText: `నమస్కారం. మీ ${brand} ${component} పది సంవత్సరాల ఉచిత వారంటీలో ఉంది. పార్ట్ ఉచితం, లేబర్ ఛార్జ్ ఉంటుంది. పని ప్రారంభించమంటారా?`,
+      speechText: isCovered
+        ? `నమస్కారం. మీ ${brand} ${component} ${termYears} సంవత్సరాల వారంటీలో ఉంది. లేబర్ ఛార్జ్ వర్తిస్తుంది. పని ప్రారంభించమంటారా?`
+        : `నమస్కారం. మీ ${brand} వారంటీ గడువు ముగిసింది. స్పేర్ పార్ట్ మరియు లేబర్ ఛార్జీలు వర్తిస్తాయి. పని ప్రారంభించమంటారా?`,
       langCode: 'te-IN'
     }
   };
@@ -121,10 +164,7 @@ export const VernacularScriptModal: React.FC<VernacularScriptModalProps> = ({
   const currentScript = scripts[selectedLang];
 
   const handleSpeak = () => {
-    if (!('speechSynthesis' in window)) {
-      alert('Speech synthesis is not supported in this browser.');
-      return;
-    }
+    if (!('speechSynthesis' in window)) return;
 
     if (isSpeaking) {
       window.speechSynthesis.cancel();
@@ -136,7 +176,6 @@ export const VernacularScriptModal: React.FC<VernacularScriptModalProps> = ({
     const utterance = new SpeechSynthesisUtterance(currentScript.speechText);
     utterance.lang = currentScript.langCode;
     utterance.rate = 0.95;
-
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
 
@@ -144,206 +183,205 @@ export const VernacularScriptModal: React.FC<VernacularScriptModalProps> = ({
     window.speechSynthesis.speak(utterance);
   };
 
+  const handleCopy = () => {
+    const fullText = `${currentScript.salutation}\n\n${currentScript.coverageHeading}: ${currentScript.coverageBody}\n\n${currentScript.labourHeading}: ${currentScript.labourBody}`;
+    navigator.clipboard.writeText(fullText);
+    setCopied(true);
+    onCopied?.();
+    setTimeout(() => setCopied(false), 2200);
+  };
+
+  const langOptions: { id: SupportedLanguage; label: string; tag: string }[] = [
+    { id: 'hi', label: 'हिंदी (Hindi)', tag: 'HI' },
+    { id: 'kn', label: 'ಕನ್ನಡ (Kannada)', tag: 'KN' },
+    { id: 'ta', label: 'தமிழ் (Tamil)', tag: 'TA' },
+    { id: 'te', label: 'తెలుగు (Telugu)', tag: 'TE' },
+    { id: 'en', label: 'English (Legal)', tag: 'EN' }
+  ];
+
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: 'rgba(15, 23, 42, 0.75)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 9999,
-      padding: '1rem'
-    }}>
-      <div style={{
-        background: '#ffffff',
-        borderRadius: '0.85rem',
-        maxWidth: 680,
-        width: '100%',
-        padding: '1.75rem',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-        maxHeight: '90vh',
-        overflowY: 'auto'
-      }}>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-content" style={{ maxWidth: 700 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
-              <span style={{
-                background: '#fef3c7',
-                border: '1px solid #fde68a',
-                color: '#b45309',
-                fontSize: '0.68rem',
-                fontWeight: 800,
-                padding: '0.15rem 0.5rem',
-                borderRadius: 4
-              }}>
-                BHARAT REPAIR INTELLIGENCE
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                Doorstep Vernacular Briefing Engine
-              </span>
+        <div className="modal-header-light">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div className="icon-box icon-box-purple">
+              <Languages size={18} />
             </div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-              Regional Customer Explanation Script
-            </h3>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
+                  Regional Customer Explanation Script
+                </h3>
+                <span className="badge badge-warning" style={{ fontSize: '0.62rem' }}>
+                  Bharat Vernacular
+                </span>
+              </div>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: '0.1rem 0 0 0' }}>
+                Clear doorstep briefing in customer&apos;s native language with speech synthesis
+              </p>
+            </div>
           </div>
-          <button
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', fontSize: '1.4rem', cursor: 'pointer', color: '#64748b' }}
-          >
-            ×
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close modal">
+            <X size={16} />
           </button>
         </div>
 
-        {/* Language Tabs */}
-        <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-          {[
-            { id: 'hi', label: '🇮🇳 हिंदी (Hindi)' },
-            { id: 'kn', label: '🇮🇳 ಕನ್ನಡ (Kannada)' },
-            { id: 'ta', label: '🇮🇳 தமிழ் (Tamil)' },
-            { id: 'te', label: '🇮🇳 తెలుగు (Telugu)' },
-            { id: 'en', label: '🇬🇧 English (Legal)' }
-          ].map(lang => (
-            <button
-              key={lang.id}
-              onClick={() => {
-                if (isSpeaking) window.speechSynthesis.cancel();
-                setIsSpeaking(false);
-                setSelectedLang(lang.id as SupportedLanguage);
-              }}
-              className="btn"
-              style={{
-                fontSize: '0.8rem',
-                padding: '0.4rem 0.75rem',
-                background: selectedLang === lang.id ? '#1e3a8a' : '#f1f5f9',
-                color: selectedLang === lang.id ? '#ffffff' : '#334155',
-                fontWeight: selectedLang === lang.id ? 700 : 500,
-                border: '1px solid #cbd5e1'
-              }}
-            >
-              {lang.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Script Content Card */}
-        <div style={{
-          background: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '0.65rem',
-          padding: '1.25rem',
-          marginBottom: '1.25rem'
-        }}>
-          <div style={{ fontStyle: 'italic', color: '#475569', marginBottom: '1rem', fontSize: '0.9rem', lineHeight: 1.6 }}>
-            "{currentScript.salutation}"
+        {/* Body */}
+        <div className="modal-body">
+          {/* Language Tabs */}
+          <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.1rem', flexWrap: 'wrap' }}>
+            {langOptions.map((lang) => {
+              const active = selectedLang === lang.id;
+              return (
+                <button
+                  key={lang.id}
+                  type="button"
+                  onClick={() => {
+                    if (isSpeaking && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+                    setIsSpeaking(false);
+                    setSelectedLang(lang.id);
+                  }}
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                >
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: '0.65rem',
+                      opacity: active ? 0.9 : 0.65,
+                      fontWeight: 800
+                    }}
+                  >
+                    {lang.tag}
+                  </span>
+                  {lang.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Part Coverage Clause */}
-          <div style={{
-            background: isCovered ? '#f0fdf4' : '#fef2f2',
-            border: `1px solid ${isCovered ? '#bbf7d0' : '#fecaca'}`,
-            borderRadius: '0.5rem',
-            padding: '0.85rem',
-            marginBottom: '0.75rem'
-          }}>
-            <div style={{ fontWeight: 700, color: isCovered ? '#15803d' : '#991b1b', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-              ✓ {currentScript.coverageHeading}
-            </div>
-            <div style={{ fontSize: '0.85rem', color: '#1e293b', lineHeight: 1.5 }}>
-              {currentScript.coverageBody}
-            </div>
-          </div>
-
-          {/* Labour Fee Clarification */}
-          <div style={{
-            background: '#fffbeb',
-            border: '1px solid #fde68a',
-            borderRadius: '0.5rem',
-            padding: '0.85rem',
-            marginBottom: '0.75rem'
-          }}>
-            <div style={{ fontWeight: 700, color: '#b45309', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-              ℹ️ {currentScript.labourHeading}
-            </div>
-            <div style={{ fontSize: '0.85rem', color: '#1e293b', lineHeight: 1.5 }}>
-              {currentScript.labourBody}
-            </div>
-          </div>
-
-          {/* Next Steps */}
-          <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e3a8a', marginTop: '0.75rem' }}>
-            👉 {currentScript.nextSteps}
-          </div>
-        </div>
-
-        {/* Actions & Speech Synthesizer */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <button
-            onClick={handleSpeak}
-            className="btn"
+          {/* Script Card */}
+          <div
             style={{
-              background: isSpeaking ? '#dc2626' : '#2563eb',
-              color: '#ffffff',
-              fontSize: '0.85rem',
-              fontWeight: 700,
-              padding: '0.5rem 1rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
+              background: '#f8fafc',
+              border: '1px solid var(--border)',
+              borderRadius: '0.75rem',
+              padding: '1.15rem'
             }}
           >
-            {isSpeaking ? '⏹️ Stop Reading' : '🔊 Read Aloud to Customer (बोलकर सुनाएं)'}
+            <div style={{ fontStyle: 'italic', color: 'var(--text-secondary)', marginBottom: '0.9rem', fontSize: '0.9rem', lineHeight: 1.55 }}>
+              &ldquo;{currentScript.salutation}&rdquo;
+            </div>
+
+            <div
+              style={{
+                background: isCovered ? 'var(--success-bg)' : 'var(--danger-bg)',
+                border: `1px solid ${isCovered ? 'var(--success-border)' : 'var(--danger-border)'}`,
+                borderRadius: '0.55rem',
+                padding: '0.85rem 1rem',
+                marginBottom: '0.75rem'
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 800,
+                  color: isCovered ? 'var(--success-text)' : 'var(--danger-text)',
+                  fontSize: '0.84rem',
+                  marginBottom: '0.25rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem'
+                }}
+              >
+                {isCovered ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                {currentScript.coverageHeading}
+              </div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-main)', lineHeight: 1.55 }}>
+                {currentScript.coverageBody}
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: 'var(--warning-bg)',
+                border: '1px solid var(--warning-border)',
+                borderRadius: '0.55rem',
+                padding: '0.85rem 1rem',
+                marginBottom: '0.85rem'
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 800,
+                  color: 'var(--warning-text)',
+                  fontSize: '0.84rem',
+                  marginBottom: '0.25rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem'
+                }}
+              >
+                <Info size={15} />
+                {currentScript.labourHeading}
+              </div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-main)', lineHeight: 1.55 }}>
+                {currentScript.labourBody}
+              </div>
+            </div>
+
+            <div
+              style={{
+                fontSize: '0.84rem',
+                fontWeight: 700,
+                color: 'var(--primary-hover)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.4rem'
+              }}
+            >
+              <ArrowRight size={15} style={{ marginTop: '0.2rem', flexShrink: 0 }} />
+              <span>{currentScript.nextSteps}</span>
+            </div>
+          </div>
+
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '0.85rem' }}>
+            {currentScript.legalNotice}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            onClick={handleSpeak}
+            className={`btn btn-sm ${isSpeaking ? 'btn-danger' : 'btn-primary'}`}
+          >
+            {isSpeaking ? <Square size={14} fill="currentColor" /> : <Volume2 size={15} />}
+            {isSpeaking ? 'Stop Audio' : 'Read Aloud'}
           </button>
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                `*WarraFix Case Summary: ${caseDoc.caseNumber || caseDoc.id}*\nAppliance: ${brand} ${model}\nCustomer: ${caseDoc.customerName || 'Customer'}\n\n${currentScript.salutation}\n\n*Status:* ${currentScript.coverageHeading}\n${currentScript.coverageBody}\n\n*Service Fees:* ${currentScript.labourBody}\n\nOfficial Source: WarraFix Adjudication System`
+                `*WarraFix Case Summary: ${caseDoc.caseNumber || caseDoc.id}*\nAppliance: ${brand} ${model}\nCustomer: ${caseDoc.customerName || 'Customer'}\n\n${currentScript.salutation}\n\n*Status:* ${currentScript.coverageHeading}\n${currentScript.coverageBody}\n\n*Service Fees:* ${currentScript.labourBody}\n\nSource: WarraFix Verification System`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn"
-              style={{
-                background: '#25D366',
-                color: '#ffffff',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                textDecoration: 'none'
-              }}
+              className="btn btn-sm btn-whatsapp"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-              </svg>
-              WhatsApp Estimate
+              <MessageCircle size={14} />
+              WhatsApp
             </a>
 
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(currentScript.speechText);
-                alert('Copied vernacular script to clipboard!');
-              }}
-              className="btn btn-secondary"
-              style={{ fontSize: '0.85rem' }}
-            >
-              📋 Copy Script
+            <button type="button" onClick={handleCopy} className="btn btn-sm btn-secondary">
+              {copied ? <Check size={14} style={{ color: 'var(--success)' }} /> : <Copy size={14} />}
+              {copied ? 'Copied' : 'Copy Text'}
             </button>
-            <button
-              onClick={onClose}
-              className="btn"
-              style={{ background: '#e2e8f0', color: '#1e293b', fontSize: '0.85rem' }}
-            >
+
+            <button type="button" onClick={onClose} className="btn btn-sm btn-secondary">
               Close
             </button>
           </div>
-        </div>
-
-        {/* Disclaimer */}
-        <div style={{ fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center', marginTop: '1rem' }}>
-          {currentScript.legalNotice}
         </div>
       </div>
     </div>

@@ -23,7 +23,7 @@ public class CaseDocument {
     private String createdBy;
 
     @Field("technician_name")
-    private String technicianName = "Field Tech";
+    private String technicianName;
 
     @Field("customer_name")
     private String customerName;

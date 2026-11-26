@@ -27,3 +27,4 @@ venv/
 
 # Uploaded evidence files (local storage)
 /data/evidence/
+data/evidence/

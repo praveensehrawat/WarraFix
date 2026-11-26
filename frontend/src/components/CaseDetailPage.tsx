@@ -1,14 +1,44 @@
-import React, { useState, useEffect } from 'react';
-import { CaseDocument, EvidenceDocument, ExtractedFact, AssessmentDocument, RecallCheckResult } from '../lib/types';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Camera,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  FileText,
+  HelpCircle,
+  Lock,
+  MessageSquareText,
+  Phone,
+  ShieldCheck,
+  Upload,
+  X,
+  XCircle,
+  Zap
+} from 'lucide-react';
+import {
+  AssessmentDocument,
+  CaseDocument,
+  EvidenceDocument,
+  ExtractedFact,
+  RecallCheckResult
+} from '../lib/types';
+import {
+  confirmFact,
   fetchEvidence,
   fetchFacts,
-  confirmFact,
-  runAssessment,
   fetchLatestAssessment,
-  runRecallCheck,
   fetchLatestRecallCheck,
-  getReportDownloadUrl
+  getAuthHeaders,
+  getCurrentUser,
+  getReportDownloadUrl,
+  runAssessment,
+  runRecallCheck
 } from '../api/client';
 import { UnknownPanel } from './UnknownPanel';
 import { EvidenceUploadModal } from './EvidenceUploadModal';
@@ -17,17 +47,20 @@ import { VernacularScriptModal } from './VernacularScriptModal';
 import { ErrorDecrypterModal } from './ErrorDecrypterModal';
 import { EvidenceRadarChart } from './EvidenceRadarChart';
 import { CryptographicSealModal } from './CryptographicSealModal';
+import { ToastMessage } from './Toast';
 
 interface CaseDetailPageProps {
   caseDoc: CaseDocument;
   onBack: () => void;
   onRefresh: () => void;
+  onNotify: (toast: Omit<ToastMessage, 'id'>) => void;
 }
 
 export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
   caseDoc,
   onBack,
-  onRefresh
+  onRefresh,
+  onNotify
 }) => {
   const [evidenceList, setEvidenceList] = useState<EvidenceDocument[]>([]);
   const [facts, setFacts] = useState<ExtractedFact[]>([]);
@@ -45,18 +78,21 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
   const [activeComponent, setActiveComponent] = useState(caseDoc.device?.failureComponent || 'motor');
 
   useEffect(() => {
+    setActiveComponent(caseDoc.device?.failureComponent || 'motor');
     loadCaseData();
   }, [caseDoc.id]);
 
   const loadCaseData = async () => {
     try {
-      const ev = await fetchEvidence(caseDoc.id);
+      const [ev, f, asm, rec] = await Promise.all([
+        fetchEvidence(caseDoc.id),
+        fetchFacts(caseDoc.id),
+        fetchLatestAssessment(caseDoc.id),
+        fetchLatestRecallCheck(caseDoc.id)
+      ]);
       setEvidenceList(ev);
-      const f = await fetchFacts(caseDoc.id);
       setFacts(f);
-      const asm = await fetchLatestAssessment(caseDoc.id);
       setAssessment(asm);
-      const rec = await fetchLatestRecallCheck(caseDoc.id);
       setRecall(rec);
     } catch (e) {
       console.error('Error loading case detail data', e);
@@ -65,14 +101,23 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
 
   const handleConfirmFact = async (fact: ExtractedFact, customValue?: string) => {
     const val = customValue !== undefined ? customValue : fact.normalizedValue || fact.rawValue;
+    const verifier = getCurrentUser().name;
     try {
-      await confirmFact(fact.id, val, 'Rajesh Sharma');
+      await confirmFact(fact.id, val, verifier);
       setEditingFactId(null);
       await loadCaseData();
       onRefresh();
-    } catch (e) {
-      console.error('Fact verification error', e);
-      setFacts(prev => prev.map(item => item.id === fact.id ? { ...item, humanVerified: true, normalizedValue: val } : item));
+      onNotify({
+        type: 'success',
+        title: 'OCR Fact Locked',
+        description: `${fact.fieldName.toUpperCase()} verified as "${val}" by ${verifier}.`
+      });
+    } catch {
+      setFacts((prev) =>
+        prev.map((item) =>
+          item.id === fact.id ? { ...item, humanVerified: true, normalizedValue: val, verifiedBy: verifier } : item
+        )
+      );
       setEditingFactId(null);
     }
   };
@@ -80,43 +125,19 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
   const handleRunAssessment = async () => {
     setIsLoadingAssessment(true);
     try {
-      const res = await runAssessment(caseDoc.id);
+      const res = await runAssessment(caseDoc.id, activeComponent);
       setAssessment(res);
       onRefresh();
-    } catch (e) {
-      console.error(e);
-      // Fallback assessment for offline testing
-      setAssessment({
-        id: 'ASM-LOCAL',
-        caseId: caseDoc.id,
-        organizationId: 'org-demo',
-        resultStatus: 'SUPPORTED_BY_EVIDENCE',
-        summary: 'Supported by official OEM policy: Component qualifies for manufacturer parts coverage under documented clause.',
-        assessmentItems: [
-          {
-            ruleId: 'RULE-SAM-WM-MTR-01',
-            component: activeComponent,
-            coverageType: 'parts_only',
-            status: 'SUPPORTED_BY_EVIDENCE',
-            reason: 'Digital Inverter Motor within 120-month coverage term. Parts covered; technician diagnostic/labor billable.',
-            clauseRef: 'Clause 3.1.b',
-            sourceUrl: 'https://samsung.com/in/support/warranty',
-            durationMonths: 120
-          }
-        ],
-        whatWeKnow: [
-          `Brand: ${caseDoc.device?.brand || 'Samsung'}`,
-          `Model: ${caseDoc.device?.modelNormalized || 'WA65T4262BW'}`,
-          `Component: ${activeComponent}`
-        ],
-        whatWeDontKnow: [
-          'Customer retail purchase invoice not uploaded (assumed within term)'
-        ],
-        whatToAskNext: [
-          'Request purchase invoice or retailer warranty registration',
-          'Measure stator resistance before ordering replacement part'
-        ],
-        evaluatedAt: new Date().toISOString()
+      onNotify({
+        type: res.resultStatus === 'SUPPORTED_BY_EVIDENCE' ? 'success' : 'info',
+        title: 'Rules Engine Evaluation Complete',
+        description: `Result: ${res.resultStatus.replace(/_/g, ' ')}`
+      });
+    } catch {
+      onNotify({
+        type: 'error',
+        title: 'Evaluation Error',
+        description: 'Could not complete deterministic rules check.'
       });
     } finally {
       setIsLoadingAssessment(false);
@@ -128,93 +149,88 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
     try {
       const res = await runRecallCheck(caseDoc.id);
       setRecall(res);
-    } catch (e) {
-      console.error(e);
-      const isSamsung = (caseDoc.device?.brand || '').toLowerCase().includes('samsung');
-      setRecall({
-        caseId: caseDoc.id,
-        status: isSamsung ? 'EXACT_IDENTIFIER_MATCH' : 'NO_MATCH_IN_CHECKED_SOURCES',
-        disclaimer: isSamsung
-          ? 'ACTIVE SAFETY NOTICE FOUND: 1 official bulletin matches this specific model.'
-          : 'No match found in the sources checked: [BIS Safety Alerts, OEM Bulletins]. This does not mean no recall exists.',
-        matchedNotices: isSamsung ? [
-          {
-            noticeId: 'REC-IN-2024-SAM-0881',
-            brand: 'Samsung',
-            noticeType: 'VOLUNTARY_SAFETY_CAMPAIGN',
-            severity: 'HIGH_RISK_FIRE_OR_SMOKE',
-            title: 'Top-Load Washing Machine Drain Pump Control Board Inspection',
-            affectedModels: ['WA65T4262BW', 'WA70T4262BW'],
-            description: 'Internal moisture ingress in unsealed control board connector may cause localized overheating.',
-            recommendedAction: 'Free technician visit to install silicone moisture-barrier.',
-            officialSourceUrl: 'https://bis.gov.in/alerts/2024-0881',
-            sourceName: 'BIS Safety Directorate',
-            publishedAt: '2024-04-12T00:00:00Z'
-          }
-        ] : [],
-        sourcesChecked: [
-          'Bureau of Indian Standards (BIS) Public Safety Alerts Repository',
-          'OEM Direct Service Advisory Feed (India Region)',
-          'Ministry of Consumer Affairs Public Safety Recall Notice Corpus'
-        ],
-        lastCheckedAt: new Date().toISOString(),
-        coverageLimitations: 'Checked against active BIS safety announcements and OEM regional bulletins.'
+      onNotify({
+        type: res.status === 'EXACT_IDENTIFIER_MATCH' ? 'warning' : 'success',
+        title: 'BIS & OEM Safety Screening Complete',
+        description:
+          res.matchedNotices.length > 0
+            ? `${res.matchedNotices.length} active safety bulletin found for this unit.`
+            : 'No active recall bulletin matched in checked sources.'
       });
     } finally {
       setIsLoadingRecall(false);
     }
   };
 
+  const handleDownloadPdf = async () => {
+    try {
+      const res = await fetch(getReportDownloadUrl(caseDoc.id), {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) throw new Error('Report service returned ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      onNotify({
+        type: 'success',
+        title: 'Case Evidence Packet Generated',
+        description: `Opened signed A4 OpenPDF docket for ${caseDoc.caseNumber || caseDoc.id}.`
+      });
+    } catch {
+      onNotify({
+        type: 'warning',
+        title: 'Offline PWA Print Fallback',
+        description: 'Backend PDF service unreachable — opening browser print dialog instead.'
+      });
+      window.print();
+    }
+  };
+
+  const mapComponentKey = (componentLabel: string): string => {
+    const lower = componentLabel.toLowerCase();
+    if (lower.includes('motor') || lower.includes('drive') || lower.includes('tach')) return 'motor';
+    if (lower.includes('pump')) return 'drain_pump';
+    if (lower.includes('valve') || lower.includes('inlet')) return 'water_valve';
+    if (lower.includes('door') || lower.includes('lock') || lower.includes('latch')) return 'door_lock';
+    if (lower.includes('drum') || lower.includes('tub')) return 'drum';
+    return 'pcb';
+  };
+
   const getResultStatusBadge = (status?: string) => {
     switch (status) {
       case 'SUPPORTED_BY_EVIDENCE':
         return (
-          <span className="badge badge-success" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
+          <span className="badge badge-success" style={{ fontSize: '0.76rem', padding: '0.35rem 0.78rem' }}>
+            <CheckCircle2 size={14} strokeWidth={2.6} />
             Supported By Evidence
           </span>
         );
       case 'POTENTIAL_COVERAGE':
         return (
-          <span className="badge badge-warning" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-              <line x1="12" y1="9" x2="12" y2="13"/>
-              <line x1="12" y1="17" x2="12.01" y2="17"/>
-            </svg>
+          <span className="badge badge-warning" style={{ fontSize: '0.76rem', padding: '0.35rem 0.78rem' }}>
+            <AlertTriangle size={14} strokeWidth={2.5} />
             Potential Coverage (Proof Req.)
           </span>
         );
       case 'NOT_SUPPORTED_BY_KNOWN_RULE':
         return (
-          <span className="badge badge-danger" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
+          <span className="badge badge-danger" style={{ fontSize: '0.76rem', padding: '0.35rem 0.78rem' }}>
+            <XCircle size={14} strokeWidth={2.5} />
             Not Supported By Known Rule
           </span>
         );
       case 'SOURCE_REVIEW_REQUIRED':
         return (
-          <span className="badge badge-neutral" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-            </svg>
+          <span className="badge badge-neutral" style={{ fontSize: '0.76rem', padding: '0.35rem 0.78rem' }}>
+            <BookOpen size={14} strokeWidth={2.2} />
             Source Review Required
           </span>
         );
       default:
         return (
-          <span className="badge badge-neutral" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-              <line x1="12" y1="17" x2="12.01" y2="17"/>
-            </svg>
+          <span className="badge badge-neutral" style={{ fontSize: '0.76rem', padding: '0.35rem 0.78rem' }}>
+            <HelpCircle size={14} strokeWidth={2.2} />
             Unable to Determine
           </span>
         );
@@ -225,221 +241,239 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
 
   return (
     <div>
-      {/* Top Header & Integrated Action Bar */}
-      <div className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.75rem'
-        }}>
-          {/* Breadcrumb & Case Identifier */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <button
-              onClick={onBack}
-              className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem' }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="15 18 9 12 15 6"/>
-              </svg>
+      {/* Top Integrated Workspace Action Bar */}
+      <div className="card" style={{ padding: '0.95rem 1.2rem', marginBottom: '1.15rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem'
+          }}
+        >
+          {/* Breadcrumb + Case Identity */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', flexWrap: 'wrap' }}>
+            <button type="button" onClick={onBack} className="btn btn-secondary btn-sm">
+              <ArrowLeft size={14} strokeWidth={2.5} />
               Back
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span className="mono" style={{ fontWeight: 800, fontSize: '1.15rem', color: '#1e3a8a' }}>
+              <span className="mono" style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1e3a8a' }}>
                 {caseDoc.caseNumber || caseDoc.id}
               </span>
-              <span className="badge badge-brand" style={{ fontSize: '0.7rem' }}>
-                {caseDoc.status}
-              </span>
+              <span className="badge badge-brand">{caseDoc.status}</span>
             </div>
 
-            <div style={{ fontSize: '0.82rem', color: '#475569', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
               <span>Customer:</span>
-              <strong style={{ color: '#0f172a' }}>{caseDoc.customerName}</strong>
+              <strong style={{ color: 'var(--text-main)' }}>{caseDoc.customerName}</strong>
               {caseDoc.customerPhone && (
                 <a
                   href={`tel:${caseDoc.customerPhone}`}
-                  style={{ color: '#2563eb', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', marginLeft: '0.25rem' }}
+                  style={{
+                    color: 'var(--primary)',
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    marginLeft: '0.2rem',
+                    fontWeight: 600
+                  }}
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-                  </svg>
+                  <Phone size={12} strokeWidth={2.5} />
                   {caseDoc.customerPhone}
                 </a>
               )}
             </div>
           </div>
 
-          {/* Action Button Strip */}
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            {/* Vernacular Script */}
+          {/* Action Toolbar */}
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
             {assessment && (
               <button
+                type="button"
                 onClick={() => setShowVernacularModal(true)}
-                className="btn"
-                style={{
-                  background: '#f5f3ff',
-                  color: '#6b21a8',
-                  border: '1px solid #ddd6fe',
-                  fontSize: '0.78rem',
-                  padding: '0.4rem 0.75rem'
-                }}
-                title="Explain findings to customer in Hindi, Kannada, Tamil, or Telugu"
+                className="btn btn-sm btn-purple-soft"
+                title="Explain findings to customer in Hindi, Kannada, Tamil, Telugu or English"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                </svg>
+                <MessageSquareText size={14} />
                 Doorstep Script
               </button>
             )}
 
-            {/* Radar Decrypt */}
             <button
+              type="button"
               onClick={() => setShowDecrypterModal(true)}
-              className="btn"
-              style={{
-                background: '#eff6ff',
-                color: '#1d4ed8',
-                border: '1px solid #bfdbfe',
-                fontSize: '0.78rem',
-                padding: '0.4rem 0.75rem'
-              }}
+              className="btn btn-sm btn-brand-soft"
               title="Diagnose manufacturer error code and multimeter test specs"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
+              <Zap size={14} />
               WarraFix Decrypt
             </button>
 
-            {/* Evidence Seal */}
             <button
+              type="button"
               onClick={() => setShowSealModal(true)}
-              className="btn"
-              style={{
-                background: '#f0fdf4',
-                color: '#166534',
-                border: '1px solid #bbf7d0',
-                fontSize: '0.78rem',
-                padding: '0.4rem 0.75rem'
-              }}
+              className="btn btn-sm btn-success-soft"
               title="Inspect SHA-256 cryptographic evidence anchor"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-              </svg>
+              <ShieldCheck size={14} />
               Evidence Seal
             </button>
 
-            {/* Add Evidence */}
             <button
+              type="button"
               onClick={() => setShowUploadModal(true)}
-              className="btn btn-secondary"
-              style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+              className="btn btn-sm btn-secondary"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                <circle cx="12" cy="13" r="4"/>
-              </svg>
+              <Camera size={14} />
               Add Evidence
             </button>
 
-            {/* Official PDF Packet */}
-            <a
-              href={getReportDownloadUrl(caseDoc.id)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-              style={{ fontSize: '0.78rem', padding: '0.4rem 0.85rem' }}
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="btn btn-sm btn-primary"
+              title="Generate & view A4 Case Evidence Packet PDF"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-                <polyline points="10 9 9 9 8 9"/>
-              </svg>
-              PDF Evidence Packet
-            </a>
+              <FileText size={14} />
+              PDF Packet
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Appliance Hardware Identity Header */}
-      <div className="card" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Product Identity & Hardware Profile
+      {/* Hardware Identity & Digital Twin Toggle Card */}
+      <div className="card" style={{ padding: '1.25rem', marginBottom: '1.15rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap',
+            gap: '1rem'
+          }}
+        >
+          <div style={{ flex: '1 1 320px' }}>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Appliance Identity &amp; Hardware Profile
             </div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#0f172a', marginTop: '0.2rem', letterSpacing: '-0.02em' }}>
-              {d.brand || 'Brand'} — {d.modelNormalized || d.modelRaw || 'Unknown Model'}
+            <h2 style={{ fontSize: '1.38rem', fontWeight: 800, color: 'var(--text-main)', margin: '0.2rem 0 0 0', letterSpacing: '-0.02em' }}>
+              {d.brand || 'OEM'} — {d.modelNormalized || d.modelRaw || 'Unknown Model'}
+            </h2>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '0.3rem', display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <span>
+                Category: <strong style={{ textTransform: 'capitalize' }}>{(d.category || 'washing_machine').replace(/_/g, ' ')}</strong>
+              </span>
+              <span style={{ color: 'var(--border-strong)' }}>•</span>
+              <span>
+                Market: <strong>{d.market || 'IN'}</strong>
+              </span>
+              <span style={{ color: 'var(--border-strong)' }}>•</span>
+              <span>
+                Focus Subsystem: <strong style={{ color: 'var(--primary)' }}>{activeComponent.replace(/_/g, ' ').toUpperCase()}</strong>
+              </span>
             </div>
-            <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <span>Category: <strong>{d.category || 'Washing Machine'}</strong></span>
-              <span>•</span>
-              <span>Market: <strong>{d.market || 'IN'}</strong></span>
-              <span>•</span>
-              <span>Active Subsystem: <strong style={{ color: '#2563eb' }}>{activeComponent.toUpperCase()}</strong></span>
-            </div>
+
+            {caseDoc.issueSummary && (
+              <div
+                style={{
+                  marginTop: '0.7rem',
+                  padding: '0.55rem 0.8rem',
+                  background: '#f8fafc',
+                  borderLeft: '3px solid var(--primary)',
+                  borderRadius: '0 0.45rem 0.45rem 0',
+                  fontSize: '0.82rem',
+                  color: 'var(--text-secondary)'
+                }}
+              >
+                <strong>Complaint / Notes:</strong> {caseDoc.issueSummary}
+              </div>
+            )}
           </div>
 
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Rating Plate Serial:
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid var(--border)',
+              borderRadius: '0.6rem',
+              padding: '0.75rem 1rem',
+              minWidth: 'min(100%, 240px)'
+            }}
+          >
+            <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Rating Plate Serial
             </div>
-            <div className="mono" style={{ fontWeight: 800, fontSize: '1rem', color: '#1e293b', marginTop: '0.15rem' }}>
+            <div className="mono" style={{ fontWeight: 800, fontSize: '0.98rem', color: 'var(--text-main)', marginTop: '0.15rem' }}>
               {d.serialRaw || 'Pending OCR Scan'}
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-              Service: <strong>{caseDoc.serviceLocation || 'On-site'}</strong>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
+              Service Site: <strong style={{ color: 'var(--text-secondary)' }}>{caseDoc.serviceLocation || 'On-site'}</strong>
             </div>
           </div>
         </div>
 
-        {/* Digital Twin HUD Toggle Bar */}
-        <div style={{
-          marginTop: '1rem',
-          paddingTop: '0.75rem',
-          borderTop: '1px solid #f1f5f9',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.5rem'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#334155' }}>
-            <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb' }} />
-            <strong>Digital Twin Mode:</strong> Interactive Subsystem Architecture & Grid Vulnerability Map
+        {/* Topology HUD Control Bar */}
+        <div
+          style={{
+            marginTop: '1rem',
+            paddingTop: '0.8rem',
+            borderTop: '1px solid #f1f5f9',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.5rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+            <span
+              style={{
+                display: 'inline-block',
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: 'var(--primary)',
+                boxShadow: '0 0 6px rgba(37, 99, 235, 0.5)'
+              }}
+            />
+            <strong>Digital Twin Mode:</strong> Interactive Subsystem Architecture &amp; Grid Vulnerability Map
           </div>
           <button
+            type="button"
             onClick={() => setShowTopologyHud(!showTopologyHud)}
-            className="btn btn-secondary"
-            style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem' }}
+            className="btn btn-secondary btn-sm"
           >
-            {showTopologyHud ? '▲ Collapse Topology HUD' : '▼ Expand Topology HUD'}
+            {showTopologyHud ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            {showTopologyHud ? 'Collapse HUD' : 'Expand HUD'}
           </button>
         </div>
       </div>
 
-      {/* Futuristic Topology HUD (Interactive SVG Component Map) */}
+      {/* Interactive Digital Twin Topology HUD */}
       {showTopologyHud && (
-        <div style={{ marginBottom: '1.25rem' }}>
+        <div style={{ marginBottom: '1.15rem' }}>
           <ApplianceTopologyHUD
             brand={d.brand || 'Samsung'}
             category={d.category || 'washing_machine'}
             activeComponent={activeComponent}
             assessment={assessment}
             recall={recall}
-            onSelectComponent={(comp) => setActiveComponent(comp)}
+            onSelectComponent={(comp) => {
+              setActiveComponent(comp);
+              onNotify({
+                type: 'info',
+                title: 'Subsystem Focus Updated',
+                description: `Active inspection subsystem set to ${comp.replace(/_/g, ' ').toUpperCase()}.`
+              });
+            }}
           />
         </div>
       )}
 
-      {/* AI Claim Adjudication Spider Radar Chart */}
+      {/* 5-Axis Evidence Radar HUD */}
       <EvidenceRadarChart
         caseDoc={caseDoc}
         evidenceList={evidenceList}
@@ -447,72 +481,69 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
         assessment={assessment}
       />
 
-      {/* 2-Column Responsive Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
-        
-        {/* Left Column: Evidence Chain & BIS Bulletins */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          
-          {/* 1. Evidence & OCR Chain */}
+      {/* Responsive 2-Column Main Workflow Grid */}
+      <div className="grid-2col-split">
+        {/* Left Column: Evidence Chain & Safety Bulletins */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+          {/* Panel 1: Evidence & OCR Chain */}
           <div className="card" style={{ padding: '1.25rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '6px',
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: '0.85rem'
-                }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div className="icon-box icon-box-sm icon-box-brand" style={{ fontWeight: 800, fontSize: '0.84rem' }}>
                   1
                 </div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                  Evidence & OCR Verification Chain
+                <h3 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
+                  Evidence &amp; OCR Verification Chain
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowUploadModal(true)}
-                className="btn btn-secondary"
-                style={{ fontSize: '0.75rem', padding: '0.3rem 0.65rem' }}
+                className="btn btn-secondary btn-sm"
               >
-                + Upload File
+                <Upload size={13} />
+                Upload File
               </button>
             </div>
 
-            <div style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '0.85rem' }}>
-              Evidence Chain: <em>Raw file → extracted fact → technician-verified fact → rule input</em>.
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.9rem' }}>
+              Chain of custody: <em>Raw file → OCR token → technician sign-off → deterministic rule input</em>.
             </div>
 
-            {/* Attached files */}
+            {/* Uploaded Files */}
             {evidenceList.length > 0 && (
               <div style={{ marginBottom: '1rem' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                  ATTACHED FILES ({evidenceList.length}):
+                <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                  Anchored Artifacts ({evidenceList.length})
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                  {evidenceList.map(ev => (
-                    <div key={ev.id} style={{
-                      fontSize: '0.8rem',
-                      background: '#f8fafc',
-                      padding: '0.55rem 0.75rem',
-                      borderRadius: '0.5rem',
-                      border: '1px solid #e2e8f0',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center'
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: 700, color: '#1e293b' }}>{ev.fileName}</div>
-                        <div className="mono" style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '0.1rem' }}>
-                          Type: {ev.evidenceType} • SHA-256: {ev.checksum ? ev.checksum.substring(0, 16) + '...' : 'Verified'}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {evidenceList.map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        fontSize: '0.8rem',
+                        background: '#f8fafc',
+                        padding: '0.58rem 0.78rem',
+                        borderRadius: '0.5rem',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.5rem'
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {ev.fileName}
+                        </div>
+                        <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
+                          {ev.evidenceType} • SHA-256: {ev.checksum ? `${ev.checksum.substring(0, 14)}...` : 'Verified'}
                         </div>
                       </div>
-                      <span className="badge badge-neutral" style={{ fontSize: '0.65rem' }}>Immutable</span>
+                      <span className="badge badge-neutral" style={{ fontSize: '0.62rem' }}>
+                        <Lock size={10} />
+                        Sealed
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -521,25 +552,31 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
 
             {/* Extracted Facts */}
             <div>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                EXTRACTED FACTS PENDING / CONFIRMED:
+              <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                OCR Tokens Pending / Locked
               </div>
 
               {facts.length === 0 ? (
-                <div style={{
-                  padding: '1.5rem',
-                  textAlign: 'center',
-                  background: '#f8fafc',
-                  borderRadius: '0.5rem',
-                  border: '1px dashed #cbd5e1'
-                }}>
-                  <p style={{ fontSize: '0.85rem', color: '#64748b' }}>No rating plate evidence scanned yet.</p>
+                <div
+                  style={{
+                    padding: '1.5rem 1rem',
+                    textAlign: 'center',
+                    background: '#f8fafc',
+                    borderRadius: '0.6rem',
+                    border: '1px dashed var(--border-strong)'
+                  }}
+                >
+                  <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+                    No rating plate or invoice artifacts scanned yet.
+                  </p>
                   <button
+                    type="button"
                     onClick={() => setShowUploadModal(true)}
-                    className="btn btn-secondary"
-                    style={{ marginTop: '0.6rem', fontSize: '0.78rem' }}
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginTop: '0.7rem' }}
                   >
-                    📷 Snap Rating Plate
+                    <Camera size={14} />
+                    Snap Rating Plate
                   </button>
                 </div>
               ) : (
@@ -548,18 +585,19 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
                     <div
                       key={fact.id}
                       style={{
-                        padding: '0.65rem 0.85rem',
-                        borderRadius: '0.5rem',
-                        border: `1px solid ${fact.humanVerified ? '#bbf7d0' : '#fde68a'}`,
-                        background: fact.humanVerified ? '#f0fdf4' : '#fffbeb',
+                        padding: '0.68rem 0.85rem',
+                        borderRadius: '0.55rem',
+                        border: `1px solid ${fact.humanVerified ? 'var(--success-border)' : 'var(--warning-border)'}`,
+                        background: fact.humanVerified ? 'var(--success-bg)' : 'var(--warning-bg)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '0.5rem'
+                        flexWrap: 'wrap',
+                        gap: '0.6rem'
                       }}
                     >
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+                      <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                           {fact.fieldName}
                         </div>
                         {editingFactId === fact.id ? (
@@ -568,57 +606,59 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
                             value={factEditValue}
                             onChange={(e) => setFactEditValue(e.target.value)}
                             className="form-input mono"
-                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem', marginTop: '0.2rem' }}
+                            style={{ minHeight: '32px', padding: '0.25rem 0.55rem', fontSize: '0.84rem', marginTop: '0.2rem' }}
                           />
                         ) : (
-                          <div className="mono" style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>
+                          <div className="mono" style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-main)' }}>
                             {fact.normalizedValue || fact.rawValue}
                           </div>
                         )}
-                        <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.15rem' }}>
-                          OCR Confidence: <strong>{(fact.confidence * 100).toFixed(0)}%</strong> •
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          OCR Confidence: <strong>{(fact.confidence * 100).toFixed(0)}%</strong> •{' '}
                           {fact.humanVerified ? (
-                            <span style={{ color: '#16a34a', fontWeight: 700, marginLeft: '0.3rem' }}>✓ Verified by Tech</span>
+                            <span style={{ color: 'var(--success-text)', fontWeight: 700 }}>
+                              Verified by {fact.verifiedBy || 'Technician'}
+                            </span>
                           ) : (
-                            <span style={{ color: '#d97706', fontWeight: 700, marginLeft: '0.3rem' }}>Requires Verification</span>
+                            <span style={{ color: 'var(--warning-text)', fontWeight: 700 }}>Requires Verification</span>
                           )}
                         </div>
                       </div>
 
                       <div>
                         {fact.humanVerified ? (
-                          <span style={{ fontSize: '0.75rem', color: '#16a34a', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                              <polyline points="20 6 9 17 4 12"/>
-                            </svg>
+                          <span className="badge badge-success" style={{ fontSize: '0.66rem' }}>
+                            <Check size={12} strokeWidth={2.8} />
                             Locked
                           </span>
                         ) : editingFactId === fact.id ? (
-                          <div style={{ display: 'flex', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', gap: '0.3rem' }}>
                             <button
+                              type="button"
                               onClick={() => handleConfirmFact(fact, factEditValue)}
-                              className="btn btn-success"
-                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.55rem' }}
+                              className="btn btn-success btn-sm"
                             >
                               Save
                             </button>
                             <button
+                              type="button"
                               onClick={() => setEditingFactId(null)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.55rem' }}
+                              className="btn btn-secondary btn-sm"
+                              aria-label="Cancel edit"
                             >
-                              ✕
+                              <X size={13} />
                             </button>
                           </div>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => {
                               setEditingFactId(fact.id);
                               setFactEditValue(fact.normalizedValue || fact.rawValue);
                             }}
-                            className="btn btn-primary"
-                            style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', background: '#d97706' }}
+                            className="btn btn-warning btn-sm"
                           >
+                            <Edit3 size={12} />
                             Verify / Edit
                           </button>
                         )}
@@ -630,33 +670,22 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
             </div>
           </div>
 
-          {/* 2. Safety & Recall Screener */}
+          {/* Panel 2: Safety & Recall Bulletins */}
           <div className="card" style={{ padding: '1.25rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '6px',
-                  background: '#fef2f2',
-                  color: '#dc2626',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: '0.85rem'
-                }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div className="icon-box icon-box-sm icon-box-danger" style={{ fontWeight: 800, fontSize: '0.84rem' }}>
                   2
                 </div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                  Safety & Recall Bulletins
+                <h3 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
+                  Safety &amp; Recall Bulletins
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={handleRunRecall}
                 disabled={isLoadingRecall}
-                className="btn btn-secondary"
-                style={{ fontSize: '0.75rem', padding: '0.3rem 0.65rem' }}
+                className="btn btn-secondary btn-sm"
               >
                 {isLoadingRecall ? 'Checking Feeds...' : 'Screen Bulletins'}
               </button>
@@ -664,70 +693,74 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
 
             {recall ? (
               <div>
-                <div style={{ marginBottom: '0.5rem' }}>
-                  {recall.status === 'EXACT_IDENTIFIER_MATCH' ? (
-                    <div style={{
-                      background: '#fef2f2',
-                      border: '1px solid #fecaca',
-                      padding: '0.85rem',
-                      borderRadius: '0.5rem',
-                      color: '#991b1b',
-                      fontSize: '0.85rem'
-                    }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.95rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                          <line x1="12" y1="9" x2="12" y2="13"/>
-                          <line x1="12" y1="17" x2="12.01" y2="17"/>
-                        </svg>
-                        ACTIVE SAFETY CAMPAIGN FOUND
-                      </div>
-                      <div style={{ fontSize: '0.82rem', lineHeight: 1.4 }}>{recall.disclaimer}</div>
-                      {recall.matchedNotices.map((n, idx) => (
-                        <div key={idx} style={{ marginTop: '0.6rem', padding: '0.65rem', background: '#ffffff', borderRadius: '0.4rem', border: '1px solid #fee2e2' }}>
-                          <div style={{ fontWeight: 800, color: '#0f172a' }}>{n.title}</div>
-                          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Notice #{n.noticeId} ({n.sourceName})</div>
-                          <div style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '0.25rem' }}>
-                            Mandatory Action: <strong>{n.recommendedAction}</strong>
-                          </div>
+                {recall.matchedNotices && recall.matchedNotices.length > 0 ? (
+                  <div
+                    style={{
+                      background: 'var(--danger-bg)',
+                      border: '1px solid var(--danger-border)',
+                      padding: '0.9rem',
+                      borderRadius: '0.6rem',
+                      color: 'var(--danger-text)',
+                      fontSize: '0.84rem'
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: '0.92rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <AlertTriangle size={16} />
+                      ACTIVE SAFETY CAMPAIGN FOUND
+                    </div>
+                    <div style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>{recall.disclaimer}</div>
+                    {recall.matchedNotices.map((n, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          marginTop: '0.65rem',
+                          padding: '0.7rem 0.8rem',
+                          background: '#ffffff',
+                          borderRadius: '0.45rem',
+                          border: '1px solid #fecaca'
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>{n.title}</div>
+                        <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.12rem' }}>
+                          Notice #{n.noticeId} ({n.sourceName})
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      padding: '0.85rem',
-                      borderRadius: '0.5rem',
-                      fontSize: '0.85rem',
-                      color: '#334155'
-                    }}>
-                      <div style={{ fontWeight: 800, color: '#166534', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                          <polyline points="20 6 9 17 4 12"/>
-                        </svg>
-                        {recall.status.replace(/_/g, ' ')}
+                        <div style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '0.3rem' }}>
+                          Mandatory Action: <strong>{n.recommendedAction}</strong>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '0.8rem', lineHeight: 1.4 }}>{recall.disclaimer}</div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid var(--border)',
+                      padding: '0.9rem',
+                      borderRadius: '0.6rem',
+                      fontSize: '0.84rem',
+                      color: 'var(--text-secondary)'
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, color: 'var(--success-text)', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.38rem' }}>
+                      <CheckCircle2 size={15} />
+                      {recall.status.replace(/_/g, ' ')}
                     </div>
-                  )}
-                </div>
+                    <div style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>{recall.disclaimer}</div>
+                  </div>
+                )}
 
-                <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.6rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.5rem' }}>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.65rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.5rem' }}>
                   Sources Checked: Bureau of Indian Standards (BIS) Alerts, OEM Regional Advisories.
                   <br />
-                  <em style={{ color: '#94a3b8' }}>Freshness verified on {new Date(recall.lastCheckedAt).toLocaleTimeString('en-IN')}.</em>
+                  <span>Freshness timestamp: {new Date(recall.lastCheckedAt).toLocaleTimeString('en-IN')}</span>
                 </div>
               </div>
             ) : (
-              <div style={{ padding: '1.25rem', textAlign: 'center', background: '#f8fafc', borderRadius: '0.5rem', fontSize: '0.85rem', color: '#64748b' }}>
-                No safety screening executed for this device.
-                <br />
-                <button
-                  onClick={handleRunRecall}
-                  className="btn btn-secondary"
-                  style={{ marginTop: '0.5rem', fontSize: '0.75rem' }}
-                >
+              <div style={{ padding: '1.35rem 1rem', textAlign: 'center', background: '#f8fafc', borderRadius: '0.6rem', border: '1px dashed var(--border-strong)' }}>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: '0.65rem' }}>
+                  No safety screening executed yet for {d.brand} {d.modelNormalized || d.modelRaw}.
+                </div>
+                <button type="button" onClick={handleRunRecall} className="btn btn-secondary btn-sm">
                   Screen Model Against BIS / OEM Bulletins
                 </button>
               </div>
@@ -736,39 +769,28 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
         </div>
 
         {/* Right Column: Deterministic Rule Assessment & Unknown Panel */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <div className="card" style={{ padding: '1.25rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '6px',
-                  background: '#f0fdf4',
-                  color: '#16a34a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: '0.85rem'
-                }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+          <div className="card" style={{ padding: '1.25rem', height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div className="icon-box icon-box-sm icon-box-success" style={{ fontWeight: 800, fontSize: '0.84rem' }}>
                   3
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                  <h3 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
                     Deterministic Coverage Assessment
                   </h3>
-                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                     Engine: Easy Rules 4.1.0 POJOs (Zero Hallucination)
                   </span>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={handleRunAssessment}
                 disabled={isLoadingAssessment}
-                className="btn btn-primary"
-                style={{ fontSize: '0.75rem', padding: '0.35rem 0.8rem' }}
+                className="btn btn-primary btn-sm"
               >
                 {isLoadingAssessment ? 'Evaluating...' : 'Evaluate Rules'}
               </button>
@@ -776,63 +798,76 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
 
             {assessment ? (
               <div>
-                {/* Result State Callout */}
-                <div style={{
-                  padding: '1rem',
-                  borderRadius: '0.6rem',
-                  background: assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE' ? '#f0fdf4' :
-                              assessment.resultStatus === 'POTENTIAL_COVERAGE' ? '#fffbeb' : '#fef2f2',
-                  border: `1px solid ${
-                    assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE' ? '#bbf7d0' :
-                    assessment.resultStatus === 'POTENTIAL_COVERAGE' ? '#fde68a' : '#fecaca'
-                  }`,
-                  marginBottom: '1rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Deterministic Finding
+                {/* Result State Banner */}
+                <div
+                  style={{
+                    padding: '1rem',
+                    borderRadius: '0.65rem',
+                    background:
+                      assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE'
+                        ? 'var(--success-bg)'
+                        : assessment.resultStatus === 'POTENTIAL_COVERAGE'
+                          ? 'var(--warning-bg)'
+                          : 'var(--danger-bg)',
+                    border: `1px solid ${
+                      assessment.resultStatus === 'SUPPORTED_BY_EVIDENCE'
+                        ? 'var(--success-border)'
+                        : assessment.resultStatus === 'POTENTIAL_COVERAGE'
+                          ? 'var(--warning-border)'
+                          : 'var(--danger-border)'
+                    }`,
+                    marginBottom: '1rem'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.45rem' }}>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Deterministic Result
                     </span>
                     {getResultStatusBadge(assessment.resultStatus)}
                   </div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.45 }}>
                     {assessment.summary}
                   </div>
                 </div>
 
-                {/* Items / Rules matched */}
-                <div style={{ marginBottom: '1rem' }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                    APPLIED OEM POLICY CLAUSES:
-                  </div>
-                  {assessment.assessmentItems.map((item, idx) => (
-                    <div key={idx} style={{
-                      padding: '0.7rem 0.85rem',
-                      borderRadius: '0.5rem',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      marginBottom: '0.45rem'
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: '#1e3a8a' }}>
-                          {item.component.toUpperCase()} — {item.coverageType.replace(/_/g, ' ')}
-                        </span>
-                        <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>
-                          {item.durationMonths} Mos. Term
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '0.25rem', lineHeight: 1.4 }}>
-                        {item.reason}
-                      </div>
-                      {item.clauseRef && (
-                        <div style={{ fontSize: '0.72rem', color: '#2563eb', marginTop: '0.25rem', fontWeight: 600 }}>
-                          Governing Clause: <strong>{item.clauseRef}</strong>
-                        </div>
-                      )}
+                {/* Matched Clauses */}
+                {assessment.assessmentItems.length > 0 && (
+                  <div style={{ marginBottom: '1rem' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                      Applied OEM Policy Clauses
                     </div>
-                  ))}
-                </div>
+                    {assessment.assessmentItems.map((item, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          padding: '0.75rem 0.9rem',
+                          borderRadius: '0.55rem',
+                          background: '#f8fafc',
+                          border: '1px solid var(--border)',
+                          marginBottom: '0.45rem'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.84rem', color: '#1e3a8a' }}>
+                            {item.component.replace(/_/g, ' ').toUpperCase()} — {item.coverageType.replace(/_/g, ' ')}
+                          </span>
+                          <span className="badge badge-brand tabular-nums" style={{ fontSize: '0.66rem' }}>
+                            {item.durationMonths} Mos. Term
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.81rem', color: 'var(--text-secondary)', marginTop: '0.3rem', lineHeight: 1.45 }}>
+                          {item.reason}
+                        </div>
+                        {item.clauseRef && (
+                          <div style={{ fontSize: '0.72rem', color: 'var(--primary)', marginTop: '0.3rem', fontWeight: 600 }}>
+                            Governing Clause: <strong>{item.clauseRef}</strong>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-                {/* The Signature Unknown Panel */}
                 <UnknownPanel
                   whatWeKnow={assessment.whatWeKnow}
                   whatWeDontKnow={assessment.whatWeDontKnow}
@@ -840,15 +875,13 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
                 />
               </div>
             ) : (
-              <div style={{ padding: '2rem', textAlign: 'center', background: '#f8fafc', borderRadius: '0.5rem' }}>
-                <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.75rem' }}>
-                  Evaluate verified product facts against official OEM clauses using the deterministic rules engine.
+              <div style={{ padding: '2.25rem 1.25rem', textAlign: 'center', background: '#f8fafc', borderRadius: '0.65rem', border: '1px dashed var(--border-strong)' }}>
+                <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: '0.85rem' }}>
+                  Evaluate verified product facts for <strong>{activeComponent.replace(/_/g, ' ')}</strong> against human-approved OEM policy clauses.
                 </p>
-                <button
-                  onClick={handleRunAssessment}
-                  className="btn btn-primary"
-                >
-                  Run Coverage Evaluation →
+                <button type="button" onClick={handleRunAssessment} className="btn btn-primary">
+                  Run Coverage Evaluation
+                  <ArrowRight size={15} />
                 </button>
               </div>
             )}
@@ -856,40 +889,55 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
         </div>
       </div>
 
-      {/* Upload Modal */}
+      {/* Modals */}
       {showUploadModal && (
         <EvidenceUploadModal
           caseId={caseDoc.id}
           onClose={() => setShowUploadModal(false)}
-          onSuccess={() => {
+          onSuccess={(offlineSaved) => {
             loadCaseData();
             onRefresh();
+            onNotify({
+              type: 'success',
+              title: offlineSaved ? 'Anchored to Local PWA Vault' : 'Evidence Uploaded & OCR Completed',
+              description: 'SHA-256 fingerprint verified and extracted facts ready for confirmation.'
+            });
           }}
         />
       )}
 
-      {/* Vernacular Doorstep Customer Script Modal */}
       {showVernacularModal && assessment && (
         <VernacularScriptModal
           caseDoc={caseDoc}
           assessment={assessment}
           onClose={() => setShowVernacularModal(false)}
+          onCopied={() =>
+            onNotify({
+              type: 'success',
+              title: 'Vernacular Script Copied',
+              description: 'Ready to paste into WhatsApp or SMS.'
+            })
+          }
         />
       )}
 
-      {/* Alphanumeric Radar Decrypt Modal */}
       {showDecrypterModal && (
         <ErrorDecrypterModal
           brand={d.brand || 'Samsung'}
           onClose={() => setShowDecrypterModal(false)}
-          onApplyDiagnostic={(code, component, diagnosis) => {
-            setActiveComponent(component.toLowerCase().includes('motor') ? 'motor' : component.toLowerCase().includes('pump') ? 'drain_pump' : 'pcb');
+          onApplyDiagnostic={(code, component) => {
+            const mapped = mapComponentKey(component);
+            setActiveComponent(mapped);
             setShowDecrypterModal(false);
+            onNotify({
+              type: 'info',
+              title: `Diagnostic ${code} Applied`,
+              description: `Inspection focus switched to ${component} (${mapped.toUpperCase()}).`
+            });
           }}
         />
       )}
 
-      {/* Cryptographic Merkle Seal Modal */}
       {showSealModal && (
         <CryptographicSealModal
           caseDoc={caseDoc}
@@ -897,6 +945,13 @@ export const CaseDetailPage: React.FC<CaseDetailPageProps> = ({
           facts={facts}
           assessment={assessment}
           onClose={() => setShowSealModal(false)}
+          onCopied={() =>
+            onNotify({
+              type: 'success',
+              title: 'Merkle Hash Copied',
+              description: 'SHA-256 evidence digest copied to clipboard.'
+            })
+          }
         />
       )}
     </div>

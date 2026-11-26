@@ -148,18 +148,24 @@ public class ReportService {
             document.add(new Paragraph("  • Nameplate Photo (Simulated) | SHA-256: e3b0c44298fc1c14...", bodyFont));
         } else {
             for (EvidenceDocument ev : evidenceList) {
-                String chk = ev.getChecksum() != null ? ev.getChecksum().substring(0, 16) + "..." : "N/A";
+                String rawChk = ev.getChecksum();
+                String chk = (rawChk != null && !rawChk.isBlank())
+                        ? rawChk.substring(0, Math.min(16, rawChk.length())) + "..."
+                        : "N/A";
                 document.add(new Paragraph("  • " + ev.getFileName() + " (" + ev.getEvidenceType() + ") | SHA-256: " + chk, bodyFont));
             }
         }
 
         // Section 2: Deterministic Assessment
         addSectionHeader(document, "2. DETERMINISTIC COVERAGE ASSESSMENT", headerFont);
-        Color resultColor = getResultColor(assessment.getResultStatus().name());
+        String resultStateName = assessment.getResultStatus() != null
+                ? assessment.getResultStatus().name()
+                : "UNABLE_TO_DETERMINE";
+        Color resultColor = getResultColor(resultStateName);
         Font resultFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, resultColor);
         Paragraph outcomePara = new Paragraph();
         outcomePara.add(new Chunk("Overall Result State: ", boldFont));
-        outcomePara.add(new Chunk(assessment.getResultStatus().name() + "\n", resultFont));
+        outcomePara.add(new Chunk(resultStateName + "\n", resultFont));
         outcomePara.add(new Chunk(nvl(assessment.getSummary(), ""), bodyFont));
         document.add(outcomePara);
 

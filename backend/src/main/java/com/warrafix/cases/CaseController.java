@@ -18,8 +18,9 @@ public class CaseController {
     @PostMapping
     public ResponseEntity<CaseDocument> create(
             @RequestBody CaseDocument doc,
-            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId) {
-        return ResponseEntity.ok(service.createCase(doc, orgId));
+            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId,
+            @RequestHeader(value = "X-User-Name", required = false) String userName) {
+        return ResponseEntity.ok(service.createCase(doc, orgId, userName));
     }
 
     @GetMapping

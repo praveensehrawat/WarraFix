@@ -2,7 +2,7 @@
 
 ## ADR 01: Modular Monolith in Java 21 + Spring Boot 3.x for Rules & Audit Core
 - **Context**: Warranty determinations and compliance audits demand strict consistency, tenant isolation, and deterministic execution. LLMs cannot be trusted to adjudicate legal/contractual warranty coverage.
-- **Decision**: Java 21 LTS with Spring Boot 3.5.x. Easy Rules 4.1.0 engine evaluates pure Java POJO rules against technician-verified facts.
+- **Decision**: Java 21 LTS with Spring Boot 3.4.3. Easy Rules 4.1.0 engine evaluates pure Java POJO rules against technician-verified facts.
 - **Consequences**: Deterministic coverage checks, strongly-typed audit trails, compile-time safety, zero hallucinations in adjudication.
 
 ## ADR 02: MongoDB Atlas Local with Hybrid $rankFusion Search (70% Vector / 30% Lexical)

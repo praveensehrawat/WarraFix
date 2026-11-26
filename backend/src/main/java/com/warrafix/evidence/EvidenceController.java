@@ -22,8 +22,9 @@ public class EvidenceController {
             @PathVariable("caseId") String caseId,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "evidenceType", required = false, defaultValue = "LABEL_PHOTO") String evidenceType,
-            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId) throws Exception {
-        return ResponseEntity.ok(service.uploadEvidence(caseId, orgId, evidenceType, file));
+            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId,
+            @RequestHeader(value = "X-User-Name", required = false, defaultValue = "Technician") String userName) throws Exception {
+        return ResponseEntity.ok(service.uploadEvidence(caseId, orgId, evidenceType, userName, file));
     }
 
     @GetMapping("/cases/{caseId}/evidence")
@@ -39,9 +40,10 @@ public class EvidenceController {
     @PostMapping("/facts/{factId}/confirm")
     public ResponseEntity<ExtractedFact> confirmFact(
             @PathVariable("factId") String factId,
+            @RequestHeader(value = "X-Org-Id", required = false, defaultValue = "org-demo") String orgId,
             @RequestBody Map<String, String> body) {
         String correctedValue = body.get("value");
         String technicianName = body.getOrDefault("technicianName", "Field Technician");
-        return ResponseEntity.ok(service.confirmFact(factId, correctedValue, technicianName));
+        return ResponseEntity.ok(service.confirmFact(factId, orgId, correctedValue, technicianName));
     }
 }
