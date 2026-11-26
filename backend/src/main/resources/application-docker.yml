@@ -4,12 +4,12 @@ server:
 spring:
   data:
     mongodb:
-      uri: mongodb://admin:warrantyradar_dev@wr-mongodb:27017/warrantyradar?authSource=admin
-      database: warrantyradar
+      uri: mongodb://admin:warrafix_dev@wf-mongodb:27017/warrafix?authSource=admin
+      database: warrafix
 
 ai:
   service:
-    url: http://wr-ai:8000
+    url: http://wf-ai:8000
 
 evidence:
   storage:

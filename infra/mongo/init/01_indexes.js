@@ -1,9 +1,9 @@
-// WarrantyRadar — MongoDB Atlas Local Index Initialization
-// Target DB: warrantyradar
+// WarraFix — MongoDB Atlas Local Index Initialization
+// Target DB: warrafix
 
-const dbTarget = db.getSiblingDB("warrantyradar");
+const dbTarget = db.getSiblingDB("warrafix");
 
-print("--> [WarrantyRadar] Creating collections and compound indexes...");
+print("--> [WarraFix] Creating collections and compound indexes...");
 
 // 1. Repair Cases Collection
 dbTarget.createCollection("repair_cases");
@@ -46,7 +46,7 @@ dbTarget.audit_events.createIndex({ organization_id: 1, timestamp: -1 });
 dbTarget.createCollection("policy_chunks");
 dbTarget.policy_chunks.createIndex({ organization_id: 1, brand: 1 });
 
-print("--> [WarrantyRadar] Standard indexes created successfully.");
+print("--> [WarraFix] Standard indexes created successfully.");
 
 // Atlas Search & Vector Search Index Definitions
 // Note: When running on MongoDB Atlas or Atlas Local container with Search engine enabled:
@@ -73,9 +73,9 @@ try {
       ]
     }
   );
-  print("--> [WarrantyRadar] Search index 'vector_index' (384 dimensions) created.");
+  print("--> [WarraFix] Search index 'vector_index' (384 dimensions) created.");
 } catch (e) {
-  print("--> [WarrantyRadar] Note: Search index creation notice (if Atlas Search is initializing): " + e.message);
+  print("--> [WarraFix] Note: Search index creation notice (if Atlas Search is initializing): " + e.message);
 }
 
 try {
@@ -102,7 +102,7 @@ try {
       }
     }
   );
-  print("--> [WarrantyRadar] Search index 'search_index' (BM25) created.");
+  print("--> [WarraFix] Search index 'search_index' (BM25) created.");
 } catch (e) {
-  print("--> [WarrantyRadar] Note: Search index creation notice: " + e.message);
+  print("--> [WarraFix] Note: Search index creation notice: " + e.message);
 }

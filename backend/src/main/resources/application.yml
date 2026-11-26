@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: warrantyradar-backend
+    name: warrafix-backend
   threads:
     virtual:
       enabled: true
@@ -13,8 +13,8 @@ spring:
       max-request-size: 30MB
   data:
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://admin:warrantyradar_dev@localhost:27017/warrantyradar?authSource=admin&serverSelectionTimeoutMS=2000}
-      database: warrantyradar
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://admin:warrafix_dev@localhost:27017/warrafix?authSource=admin&serverSelectionTimeoutMS=2000}
+      database: warrafix
       auto-index-creation: true
 
 ai:

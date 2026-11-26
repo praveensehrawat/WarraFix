@@ -6,7 +6,7 @@ router = APIRouter()
 def health():
     return {
         "status": "UP",
-        "service": "warrantyradar-ai",
+        "service": "warrafix-ai",
         "version": "1.0.0",
         "embedding_dimensions": 384,
         "embedding_model": "all-MiniLM-L6-v2",

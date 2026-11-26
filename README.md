@@ -1,4 +1,4 @@
-# WarrantyRadar 📡🇮🇳
+# WarraFix 📡🇮🇳
 
 > **The evidence-first repair and warranty case workspace for independent appliance technicians in India.**
 
@@ -9,7 +9,7 @@ Solo technicians and small repair shops (89% of India's 11,179 repair businesses
 
 India has no central recall database. Official warranty clauses are buried in multi-page manuals, and homeowners lose paper bills. Technicians either guess, overcharge, or make endless phone calls to service centers while standing on the customer's balcony.
 
-**WarrantyRadar creates one traceable, versioned case:**
+**WarraFix creates one traceable, versioned case:**
 1. Captures appliance rating plate photos & extracts data via OCR.
 2. Requires technician confirmation of key facts (raw file → extracted fact → technician-verified fact).
 3. Evaluates deterministic warranty coverage using **Easy Rules 4.1.0** (zero LLM hallucinations in coverage rules).
@@ -78,7 +78,7 @@ flowchart TD
 
 ## ⚖️ The 5 Grounded Result States
 
-WarrantyRadar **never says "approved" or "safe"** because third-party technicians cannot legally bind manufacturers. It returns five defensible states:
+WarraFix **never says "approved" or "safe"** because third-party technicians cannot legally bind manufacturers. It returns five defensible states:
 
 1. `SUPPORTED_BY_EVIDENCE`: Component qualifies under an authoritative, human-approved OEM warranty clause.
 2. `POTENTIAL_COVERAGE`: Model matches coverage criteria, but proof of purchase (GST invoice / bill) remains pending technician verification.
@@ -99,7 +99,7 @@ The app guides technicians through ambiguous on-site diagnoses by dividing findi
 
 ## 🚨 Safety & Recall Screener
 
-India has no unified recall clearinghouse. WarrantyRadar screens active bulletins from:
+India has no unified recall clearinghouse. WarraFix screens active bulletins from:
 1. Bureau of Indian Standards (BIS) Public Safety Alerts Repository.
 2. OEM Technical Service Advisory Bulletins (India region).
 3. Ministry of Consumer Affairs Safety Campaigns.
@@ -193,7 +193,7 @@ WarantyRadar/
 ├── backend/                    # Java 21 + Spring Boot 3.4.x Modular Monolith
 │   ├── pom.xml
 │   ├── Dockerfile
-│   └── src/main/java/com/warrantyradar/
+│   └── src/main/java/com/warrafix/
 │       ├── cases/              # Case lifecycle & device identity
 │       ├── evidence/           # SHA-256 evidence chain & fact verification
 │       ├── rules/              # Easy Rules 4.1.0 engine & 5 result states

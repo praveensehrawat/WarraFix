@@ -10,11 +10,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.warrantyradar</groupId>
-    <artifactId>warrantyradar-backend</artifactId>
+    <groupId>com.warrafix</groupId>
+    <artifactId>warrafix-backend</artifactId>
     <version>1.0.0</version>
-    <name>warrantyradar-backend</name>
-    <description>WarrantyRadar Core Deterministic Rules and Evidence Monolith</description>
+    <name>warrafix-backend</name>
+    <description>WarraFix Core Deterministic Rules and Evidence Monolith</description>
 
     <properties>
         <java.version>21</java.version>

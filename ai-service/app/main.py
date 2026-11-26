@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import health, ocr, embed, retrieve, narrative
 
 app = FastAPI(
-    title="WarrantyRadar AI Service",
+    title="WarraFix AI Service",
     description="OCR, 384-dim Vector Embeddings, Hybrid $rankFusion Retrieval & Narrative Drafting",
     version="1.0.0"
 )
@@ -24,4 +24,4 @@ app.include_router(narrative.router)
 
 @app.on_event("startup")
 async def startup_event():
-    print("--> [WarrantyRadar AI] Service started. Embedding dimensions: 384. Hybrid Search ready.")
+    print("--> [WarraFix AI] Service started. Embedding dimensions: 384. Hybrid Search ready.")

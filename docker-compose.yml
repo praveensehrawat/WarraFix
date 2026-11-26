@@ -3,13 +3,13 @@ version: '3.8'
 services:
   mongodb:
     image: mongodb/mongodb-atlas-local:8.0.6
-    container_name: wr-mongodb
+    container_name: wf-mongodb
     restart: unless-stopped
     ports:
       - "27017:27017"
     environment:
       - MONGODB_INITDB_ROOT_USERNAME=admin
-      - MONGODB_INITDB_ROOT_PASSWORD=warrantyradar_dev
+      - MONGODB_INITDB_ROOT_PASSWORD=warrafix_dev
     volumes:
       - mongo_data:/data/db
       - ./infra/mongo/init:/docker-entrypoint-initdb.d:ro
@@ -24,14 +24,14 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: wr-backend
+    container_name: wf-backend
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8081:8081"
     environment:
       - SPRING_PROFILES_ACTIVE=docker
-      - SPRING_DATA_MONGODB_URI=mongodb://admin:warrantyradar_dev@wr-mongodb:27017/warrantyradar?authSource=admin
-      - AI_SERVICE_URL=http://wr-ai:8000
+      - SPRING_DATA_MONGODB_URI=mongodb://admin:warrafix_dev@wf-mongodb:27017/warrafix?authSource=admin
+      - AI_SERVICE_URL=http://wf-ai:8000
     depends_on:
       mongodb:
         condition: service_healthy
@@ -42,13 +42,13 @@ services:
     build:
       context: ./ai-service
       dockerfile: Dockerfile
-    container_name: wr-ai
+    container_name: wf-ai
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
-      - MONGODB_URI=mongodb://admin:warrantyradar_dev@wr-mongodb:27017/warrantyradar?authSource=admin
-      - MONGODB_DATABASE=warrantyradar
+      - MONGODB_URI=mongodb://admin:warrafix_dev@wf-mongodb:27017/warrafix?authSource=admin
+      - MONGODB_DATABASE=warrafix
       - EMBEDDING_MODEL=all-MiniLM-L6-v2
       - XAI_API_KEY=${XAI_API_KEY:-}
     depends_on:
@@ -59,12 +59,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: wr-frontend
+    container_name: wf-frontend
     restart: unless-stopped
     ports:
       - "5173:5173"
     environment:
-      - VITE_API_BASE_URL=http://localhost:8080
+      - VITE_API_BASE_URL=http://localhost:8081
       - VITE_AI_BASE_URL=http://localhost:8000
     depends_on:
       - backend

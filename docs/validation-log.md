@@ -1,4 +1,4 @@
-# WarrantyRadar — Field Validation Log (Phase 0)
+# WarraFix — Field Validation Log (Phase 0)
 
 ## Problem Hypothesis
 Solo appliance repair technicians and small independent shops in India (89% of 11,179 repair businesses) waste 20-45 minutes per doorstep call attempting to verify:

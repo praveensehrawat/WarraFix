@@ -1,7 +1,7 @@
-// WarrantyRadar — Seed Fixtures
-const dbTarget = db.getSiblingDB("warrantyradar");
+// WarraFix — Seed Fixtures
+const dbTarget = db.getSiblingDB("warrafix");
 
-print("--> [WarrantyRadar] Seeding initial human-approved rules & recall fixtures...");
+print("--> [WarraFix] Seeding initial human-approved rules & recall fixtures...");
 
 // 1. Seed Human-Approved Rules
 dbTarget.warranty_rules.deleteMany({});
@@ -149,4 +149,4 @@ dbTarget.recall_notices.insertMany([
   }
 ]);
 
-print("--> [WarrantyRadar] Seed fixtures inserted successfully.");
+print("--> [WarraFix] Seed fixtures inserted successfully.");

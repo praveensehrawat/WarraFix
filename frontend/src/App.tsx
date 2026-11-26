@@ -224,7 +224,7 @@ export function App() {
         background: '#ffffff',
         marginTop: 'auto'
       }}>
-        <strong>WarrantyRadar India</strong> — Evidence-reconciliation layer with Strict RBAC (Admin Master & Field Tech Portals).
+        <strong>WarraFix India</strong> — Evidence-reconciliation layer with Strict RBAC (Admin Master & Field Tech Portals).
         <br />
         Built with React + TypeScript PWA (IndexedDB), Java 21 Spring Boot Monolith (Easy Rules 4.1.0), MongoDB Atlas Local & Python OCR/RAG.
       </footer>

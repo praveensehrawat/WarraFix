@@ -4,8 +4,8 @@ from datetime import datetime
 from pymongo import MongoClient
 
 def ingest_sample_policies():
-    mongo_uri = os.getenv("MONGODB_URI", "mongodb://admin:warrantyradar_dev@localhost:27017/warrantyradar?authSource=admin")
-    db_name = os.getenv("MONGODB_DATABASE", "warrantyradar")
+    mongo_uri = os.getenv("MONGODB_URI", "mongodb://admin:warrafix_dev@localhost:27017/warrafix?authSource=admin")
+    db_name = os.getenv("MONGODB_DATABASE", "warrafix")
     
     try:
         client = MongoClient(mongo_uri, serverSelectionTimeoutMS=2500)

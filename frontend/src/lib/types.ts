@@ -126,6 +126,7 @@ export interface UserProfile {
   role: UserRole;
   title: string;
   location: string;
+  territory?: string;
 }
 
 export interface AdminKpis {

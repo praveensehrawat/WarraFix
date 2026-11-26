@@ -30,13 +30,13 @@ export interface OfflineAction {
   createdAt: number;
 }
 
-export class WarrantyRadarDB extends Dexie {
+export class WarraFixDB extends Dexie {
   cases!: Table<CachedCase, string>;
   facts!: Table<CachedFact, string>;
   offlineQueue!: Table<OfflineAction, number>;
 
   constructor() {
-    super('WarrantyRadarDB');
+    super('WarraFixDB');
     this.version(1).stores({
       cases: 'id, caseNumber, brand, model, status, synced, lastModified',
       facts: 'id, caseId, fieldName, verified',
@@ -45,4 +45,4 @@ export class WarrantyRadarDB extends Dexie {
   }
 }
 
-export const db = new WarrantyRadarDB();
+export const db = new WarraFixDB();
